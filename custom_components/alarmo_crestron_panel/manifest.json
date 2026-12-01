@@ -1,0 +1,21 @@
+{
+  "domain": "alarmo_crestron_panel",
+  "name": "Alarmo Crestron Panel",
+  "codeowners": ["@phillg"],
+  "config_flow": true,
+  "dependencies": ["http", "frontend"],
+  "after_dependencies": ["alarmo", "sun"],
+  "dhcp": [
+    {
+      "macaddress": "00107F*"
+    },
+    {
+      "hostname": "tsw-*"
+    }
+  ],
+  "documentation": "https://github.com/phillg/alarmo-crestron-panel",
+  "iot_class": "local_push",
+  "issue_tracker": "https://github.com/phillg/alarmo-crestron-panel/issues",
+  "requirements": ["asyncssh>=2.14.0"],
+  "version": "0.1.0"
+}

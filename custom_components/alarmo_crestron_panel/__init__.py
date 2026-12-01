@@ -1,0 +1,117 @@
+"""Alarmo Crestron Panel Home Assistant integration."""
+
+from __future__ import annotations
+
+from pathlib import Path
+
+from homeassistant.components.http import StaticPathConfig
+from homeassistant.config_entries import ConfigEntry
+from homeassistant.core import HomeAssistant
+
+from .alarmo_bridge import (
+    AlarmoPanelBootstrapView,
+    AlarmoPanelCoordinator,
+    AlarmoPanelHealthView,
+    AlarmoPanelWsView,
+)
+from .const import (
+    CONF_ENTRY_TYPE,
+    CONF_PANEL_HOST,
+    CONF_PANEL_ID,
+    CONF_SSH_KEY,
+    CONF_SSH_PASSWORD,
+    CONF_SSH_PORT,
+    CONF_SSH_USERNAME,
+    DEFAULT_SSH_PORT,
+    DOMAIN,
+    ENTRY_TYPE_HUB,
+    ENTRY_TYPE_PANEL,
+    PANEL_URL_PATH,
+    PLATFORMS,
+)
+from .crestron_ssh import CrestronSshClient, CrestronSshConfig
+
+
+async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
+    """Set up Hub or Panel config entry."""
+    domain_data = hass.data.setdefault(DOMAIN, {})
+    entry_type = entry.data.get(CONF_ENTRY_TYPE, ENTRY_TYPE_HUB)
+
+    if entry_type == ENTRY_TYPE_HUB:
+        coordinator = AlarmoPanelCoordinator(hass, entry)
+        await coordinator.async_start()
+        domain_data["coordinator"] = coordinator
+
+        if not domain_data.get("http_registered"):
+            frontend_dir = Path(__file__).parent / "frontend"
+            if frontend_dir.exists():
+                await hass.http.async_register_static_paths(
+                    [StaticPathConfig(PANEL_URL_PATH, str(frontend_dir), cache_headers=False)]
+                )
+            hass.http.register_view(AlarmoPanelWsView(coordinator))
+            hass.http.register_view(AlarmoPanelHealthView())
+            hass.http.register_view(AlarmoPanelBootstrapView(coordinator))
+            domain_data["http_registered"] = True
+
+        # Register any panel entries that loaded before the hub
+        for panel_id, pending in list(domain_data.get("pending_panels", {}).items()):
+            coordinator.register_panel(panel_id, pending["entry"], pending["ssh"])
+            domain_data["pending_panels"].pop(panel_id, None)
+
+        entry.async_on_unload(entry.add_update_listener(_async_reload_entry))
+        return True
+
+    if entry_type == ENTRY_TYPE_PANEL:
+        cfg = {**entry.data, **entry.options}
+        panel_id = entry.data[CONF_PANEL_ID]
+        ssh_client = CrestronSshClient(
+            CrestronSshConfig(
+                host=cfg.get(CONF_PANEL_HOST, ""),
+                port=int(cfg.get(CONF_SSH_PORT, DEFAULT_SSH_PORT)),
+                username=cfg.get(CONF_SSH_USERNAME, "crestron"),
+                password=cfg.get(CONF_SSH_PASSWORD, ""),
+                private_key=cfg.get(CONF_SSH_KEY, ""),
+            )
+        )
+
+        coordinator: AlarmoPanelCoordinator | None = domain_data.get("coordinator")
+        if coordinator:
+            coordinator.register_panel(panel_id, entry, ssh_client)
+        else:
+            domain_data.setdefault("pending_panels", {})[panel_id] = {
+                "entry": entry,
+                "ssh": ssh_client,
+            }
+
+        await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
+        entry.async_on_unload(entry.add_update_listener(_async_reload_entry))
+        return True
+
+    return False
+
+
+async def async_unload_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
+    """Unload a Hub or Panel config entry."""
+    domain_data = hass.data.get(DOMAIN, {})
+    entry_type = entry.data.get(CONF_ENTRY_TYPE, ENTRY_TYPE_HUB)
+
+    if entry_type == ENTRY_TYPE_HUB:
+        coordinator: AlarmoPanelCoordinator | None = domain_data.pop("coordinator", None)
+        if coordinator:
+            await coordinator.async_stop()
+        return True
+
+    if entry_type == ENTRY_TYPE_PANEL:
+        unload_ok = await hass.config_entries.async_unload_platforms(entry, PLATFORMS)
+        panel_id = entry.data.get(CONF_PANEL_ID)
+        coordinator = domain_data.get("coordinator")
+        if coordinator and panel_id:
+            coordinator.unregister_panel(panel_id)
+        return unload_ok
+
+    return True
+
+
+async def _async_reload_entry(hass: HomeAssistant, entry: ConfigEntry) -> None:
+    """Reload entry when options change."""
+    await hass.config_entries.async_reload(entry.entry_id)

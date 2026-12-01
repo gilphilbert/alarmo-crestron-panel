@@ -1,0 +1,119 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Alarmo Crestron Panel Setup",
+        "description": "Set up the Alarmo Hub first, then add one or more Crestron TSW wall panels.",
+        "data": {
+          "setup_type": "What would you like to add?"
+        }
+      },
+      "hub": {
+        "title": "Configure Alarmo Hub",
+        "description": "Select your Alarmo entity, Smart Home quick controls, and global panel defaults.",
+        "data": {
+          "alarm_entity": "Alarmo control panel entity",
+          "smart_home_entities": "Smart Home tab entities",
+          "extra_sensors": "Additional zone/battery sensors (optional)",
+          "show_panic_button": "Show Panic button (2s press-and-hold)",
+          "panel_theme": "Default panel theme",
+          "daydream_mode": "Daydream mode",
+          "daydream_timeout_sec": "Daydream idle timeout (seconds)",
+          "daydream_start_time": "Daydream night start time",
+          "daydream_end_time": "Daydream night end time",
+          "brightness_idle": "Idle brightness (%)",
+          "brightness_night": "Night / Daydream brightness (%)",
+          "brightness_urgent": "Entry delay / Triggered brightness (%)",
+          "lightbar_exit_pattern": "Light bar: exit delay pattern",
+          "lightbar_entry_pattern": "Light bar: entry delay pattern",
+          "lightbar_triggered_pattern": "Light bar: triggered pattern",
+          "lightbar_bypass_pattern": "Light bar: open/offline bypass prompt",
+          "lightbar_low_battery_pattern": "Light bar: low battery alert"
+        }
+      },
+      "panel": {
+        "title": "Add Crestron TSW Panel",
+        "description": "Configure a wall-mounted Crestron TSW-x60 or TSW-x70 panel. Leave IP blank if using automatic IP tracking when the panel connects.",
+        "data": {
+          "panel_name": "Panel name (e.g. Front Door)",
+          "host": "Panel IP address or hostname (optional)",
+          "ssh_enabled": "Enable Crestron SSH brightness & standby control",
+          "ssh_username": "SSH username",
+          "ssh_password": "SSH password",
+          "ssh_private_key": "SSH private key (optional PEM)",
+          "ssh_port": "SSH port",
+          "has_lightbar": "Panel has Crestron USB light bar (TSW-760-LB / 770-LB)",
+          "lightbar_brightness": "Light bar max brightness (%)",
+          "entry_sensors": "Entry sensors that auto-open PIN on this panel (empty = all)",
+          "panel_theme": "Panel theme"
+        }
+      },
+      "dhcp_confirm": {
+        "title": "Discovered Crestron TSW Panel",
+        "description": "Found Crestron panel {hostname} at {host} ({mac}).",
+        "data": {
+          "panel_name": "Panel name",
+          "ssh_enabled": "Enable Crestron SSH brightness & standby control",
+          "ssh_username": "SSH username",
+          "ssh_password": "SSH password",
+          "ssh_port": "SSH port"
+        }
+      }
+    },
+    "abort": {
+      "already_configured": "This panel is already configured (IP address updated if changed)."
+    }
+  },
+  "options": {
+    "step": {
+      "hub_options": {
+        "title": "Alarmo Hub Settings",
+        "data": {
+          "alarm_entity": "Alarmo control panel entity",
+          "smart_home_entities": "Smart Home tab entities",
+          "extra_sensors": "Additional zone/battery sensors (optional)",
+          "show_panic_button": "Show Panic button (2s press-and-hold)",
+          "panel_theme": "Default panel theme",
+          "daydream_mode": "Daydream mode",
+          "daydream_timeout_sec": "Daydream idle timeout (seconds)",
+          "daydream_start_time": "Daydream night start time",
+          "daydream_end_time": "Daydream night end time",
+          "brightness_idle": "Idle brightness (%)",
+          "brightness_night": "Night / Daydream brightness (%)",
+          "brightness_urgent": "Entry delay / Triggered brightness (%)",
+          "lightbar_exit_pattern": "Light bar: exit delay pattern",
+          "lightbar_entry_pattern": "Light bar: entry delay pattern",
+          "lightbar_triggered_pattern": "Light bar: triggered pattern",
+          "lightbar_bypass_pattern": "Light bar: open/offline bypass prompt",
+          "lightbar_low_battery_pattern": "Light bar: low battery alert"
+        }
+      },
+      "panel_options": {
+        "title": "Crestron Panel Settings",
+        "description": "Panel URL path: /alarmo-panel?panel={panel_id}&token={panel_token}",
+        "data": {
+          "panel_name": "Panel name",
+          "host": "Panel IP address",
+          "ssh_enabled": "Enable Crestron SSH brightness & standby control",
+          "ssh_username": "SSH username",
+          "ssh_password": "SSH password",
+          "ssh_private_key": "SSH private key (optional PEM)",
+          "ssh_port": "SSH port",
+          "has_lightbar": "Panel has Crestron USB light bar (TSW-760-LB / 770-LB)",
+          "lightbar_brightness": "Light bar max brightness (%)",
+          "entry_sensors": "Entry sensors that auto-open PIN on this panel (empty = all)",
+          "panel_theme": "Panel theme",
+          "override_brightness": "Override global brightness presets for this panel",
+          "brightness_idle": "Idle brightness (%)",
+          "brightness_night": "Night / Daydream brightness (%)",
+          "brightness_urgent": "Entry delay / Triggered brightness (%)",
+          "lightbar_exit_pattern": "Light bar: exit delay pattern",
+          "lightbar_entry_pattern": "Light bar: entry delay pattern",
+          "lightbar_triggered_pattern": "Light bar: triggered pattern",
+          "lightbar_bypass_pattern": "Light bar: open/offline bypass prompt",
+          "lightbar_low_battery_pattern": "Light bar: low battery alert"
+        }
+      }
+    }
+  }
+}

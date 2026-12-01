@@ -1,0 +1,95 @@
+export type AlarmState =
+  | 'disarmed'
+  | 'arming'
+  | 'armed_away'
+  | 'armed_home'
+  | 'armed_night'
+  | 'armed_vacation'
+  | 'armed_custom_bypass'
+  | 'pending'
+  | 'triggered';
+
+export type ArmMode = 'away' | 'home' | 'night' | 'vacation' | 'custom';
+
+export type NavTab = 'security' | 'zones' | 'smart_home' | 'activity';
+
+export type PanelResolution = 'full' | 'tsw-760' | 'tsw-560';
+
+export type PanelTheme = 'dark' | 'light';
+
+export type SensorDeviceClass =
+  | 'door'
+  | 'window'
+  | 'motion'
+  | 'glass'
+  | 'smoke'
+  | 'tamper';
+
+export interface ZoneSensor {
+  entityId: string;
+  name: string;
+  area: string;
+  deviceClass: SensorDeviceClass;
+  isOpen: boolean;
+  bypassed: boolean;
+  modes: ArmMode[];
+  batteryLevel: number | null;
+  tamper: boolean;
+  unavailable: boolean;
+  lastChanged: string;
+}
+
+export interface SmartDevice {
+  entityId: string;
+  name: string;
+  kind: 'light' | 'lock' | 'cover';
+  isActive: boolean;
+  subtitle: string;
+}
+
+export interface ActivityEntry {
+  id: string;
+  timestamp: string;
+  type: 'arm' | 'disarm' | 'trigger' | 'warning' | 'bypass' | 'system';
+  title: string;
+  detail: string;
+}
+
+export interface PanelConfig {
+  daydreamActive: boolean;
+  daydreamTimeoutSec: number;
+  entrySensors: string[];
+  theme?: PanelTheme;
+  wifiConnected?: boolean | null;
+}
+
+export interface AlarmoSnapshot {
+  state: AlarmState;
+  targetMode: ArmMode | null;
+  enabledModes: ArmMode[];
+  delaySecondsRemaining: number;
+  delayTotalSeconds: number;
+  codeArmRequired: boolean;
+  codeDisarmRequired: boolean;
+  chimeEnabled: boolean;
+  showPanicButton: boolean;
+  triggeredBy: string | null;
+  sensors: ZoneSensor[];
+  smartDevices: SmartDevice[];
+  activity: ActivityEntry[];
+  connected: boolean;
+  panelConfig?: PanelConfig;
+}
+
+export interface ArmOptions {
+  code?: string;
+  skipDelay?: boolean;
+  forceBypass?: boolean;
+}
+
+export interface ServiceResult {
+  ok: boolean;
+  reason?: 'invalid_code' | 'open_sensors' | 'invalid_state';
+  message?: string;
+  openSensors?: ZoneSensor[];
+}
