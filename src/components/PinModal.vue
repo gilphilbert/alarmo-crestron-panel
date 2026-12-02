@@ -1,6 +1,6 @@
 <script setup lang="ts">
-import { onMounted, onUnmounted, ref } from 'vue';
-import { Delete, X } from 'lucide-vue-next';
+import { computed, onMounted, onUnmounted, ref } from 'vue';
+import { Delete, Eye, EyeOff, X } from 'lucide-vue-next';
 
 const props = defineProps<{
   title: string;
@@ -8,6 +8,7 @@ const props = defineProps<{
   errorMessage?: string;
   countdownSeconds?: number;
   urgentState?: 'pending' | 'triggered' | null;
+  codeFormat?: 'number' | 'text' | null;
   showDemoHint?: boolean;
   compact?: boolean;
 }>();
@@ -18,13 +19,19 @@ const emit = defineEmits<{
 }>();
 
 const code = ref('');
+const showPassword = ref(false);
+const isTextMode = computed(() => props.codeFormat === 'text');
 
-function pressDigit(digit: string): void {
-  if (code.value.length >= 8) return;
-  code.value += digit;
-  if (code.value.length === 4) {
-    // Allow 4-digit auto-submit feel or user can press Enter/Check
-  }
+const textRows = [
+  ['1', '2', '3', '4', '5', '6', '7', '8', '9', '0'],
+  ['q', 'w', 'e', 'r', 't', 'y', 'u', 'i', 'o', 'p'],
+  ['a', 's', 'd', 'f', 'g', 'h', 'j', 'k', 'l'],
+  ['z', 'x', 'c', 'v', 'b', 'n', 'm'],
+];
+
+function pressChar(ch: string): void {
+  if (!isTextMode.value && code.value.length >= 8) return;
+  code.value += ch;
 }
 
 function backspace(): void {
@@ -41,8 +48,8 @@ function submit(): void {
 }
 
 function onKeyDown(e: KeyboardEvent): void {
-  if (/^\d$/.test(e.key)) {
-    pressDigit(e.key);
+  if (isTextMode.value ? e.key.length === 1 && !e.ctrlKey && !e.metaKey : /^\d$/.test(e.key)) {
+    pressChar(e.key);
   } else if (e.key === 'Backspace') {
     backspace();
   } else if (e.key === 'Enter') {
@@ -71,6 +78,7 @@ defineExpose({ clearCode });
       class="pin-modal"
       :class="{
         compact,
+        'text-mode': isTextMode,
         shake: Boolean(props.errorMessage),
       }"
     >
@@ -87,10 +95,35 @@ defineExpose({ clearCode });
 
       <h3>{{ title }}</h3>
       <p class="sub">
-        {{ subtitle || (showDemoHint ? 'Enter PIN (default: 1234)' : 'Enter your PIN') }}
+        {{
+          subtitle ||
+          (isTextMode
+            ? showDemoHint
+              ? 'Enter password (demo: password)'
+              : 'Enter your alarm password'
+            : showDemoHint
+              ? 'Enter PIN (default: 1234)'
+              : 'Enter your PIN')
+        }}
       </p>
 
-      <div class="dots">
+      <div v-if="isTextMode" class="text-input-row">
+        <input
+          v-model="code"
+          :type="showPassword ? 'text' : 'password'"
+          class="text-code-input"
+          placeholder="Password"
+          autocomplete="off"
+          inputmode="none"
+          readonly
+        />
+        <button type="button" class="eye-btn" @click="showPassword = !showPassword">
+          <EyeOff v-if="showPassword" :size="18" />
+          <Eye v-else :size="18" />
+        </button>
+      </div>
+
+      <div v-else class="dots">
         <span
           v-for="i in 6"
           :key="i"
@@ -101,20 +134,47 @@ defineExpose({ clearCode });
 
       <p v-if="errorMessage" class="err-msg">{{ errorMessage }}</p>
 
-      <div class="keypad">
+      <div v-if="isTextMode" class="qwerty">
+        <div v-for="(row, rIdx) in textRows" :key="rIdx" class="qwerty-row">
+          <button
+            v-for="ch in row"
+            :key="ch"
+            type="button"
+            class="q-key"
+            @click="pressChar(ch)"
+          >
+            {{ ch }}
+          </button>
+        </div>
+        <div class="qwerty-row">
+          <button type="button" class="q-key wide muted" @click="backspace">
+            <Delete :size="17" />
+          </button>
+          <button
+            type="button"
+            class="q-key wide confirm"
+            :disabled="code.length === 0"
+            @click="submit"
+          >
+            OK
+          </button>
+        </div>
+      </div>
+
+      <div v-else class="keypad">
         <button
           v-for="d in ['1', '2', '3', '4', '5', '6', '7', '8', '9']"
           :key="d"
           type="button"
           class="key"
-          @click="pressDigit(d)"
+          @click="pressChar(d)"
         >
           {{ d }}
         </button>
         <button type="button" class="key muted" @click="backspace" aria-label="Backspace">
           <Delete :size="20" />
         </button>
-        <button type="button" class="key" @click="pressDigit('0')">0</button>
+        <button type="button" class="key" @click="pressChar('0')">0</button>
         <button
           type="button"
           class="key confirm"
@@ -172,6 +232,75 @@ defineExpose({ clearCode });
   width: 280px;
   padding: 16px;
   border-radius: 18px;
+}
+
+.pin-modal.text-mode {
+  width: 460px;
+  max-width: 94%;
+}
+
+.text-input-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 14px 0 8px;
+  background: var(--bg-key);
+  border-radius: 12px;
+  padding: 6px 10px;
+}
+
+.text-code-input {
+  flex: 1;
+  background: transparent;
+  border: none;
+  color: var(--text-primary);
+  font-size: 16px;
+  outline: none;
+}
+
+.eye-btn {
+  color: var(--text-secondary);
+  display: flex;
+  align-items: center;
+}
+
+.qwerty {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-top: 10px;
+}
+
+.qwerty-row {
+  display: flex;
+  justify-content: center;
+  gap: 5px;
+}
+
+.q-key {
+  flex: 1;
+  max-width: 38px;
+  height: 40px;
+  border-radius: 8px;
+  background: var(--bg-key);
+  font-size: 15px;
+  font-weight: 600;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.q-key.wide {
+  max-width: 110px;
+}
+
+.q-key.confirm {
+  background: rgba(16, 217, 129, 0.18);
+  color: var(--accent-emerald);
+}
+
+.q-key.confirm:disabled {
+  opacity: 0.4;
 }
 
 .close-btn {

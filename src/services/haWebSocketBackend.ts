@@ -30,6 +30,7 @@ export class HaWebSocketBackend implements AlarmBackend {
   private countdownTimer: number | null = null;
   private reqId = 1;
   private pendingRequests = new Map<number, (res: ServiceResult) => void>();
+  private initialFrontendVersion: string | null = null;
   private disposed = false;
 
   constructor(
@@ -69,7 +70,17 @@ export class HaWebSocketBackend implements AlarmBackend {
       try {
         const msg = JSON.parse(evt.data);
         if (msg.type === 'snapshot' && msg.data) {
-          this.snapshot.value = msg.data as AlarmoSnapshot;
+          const snap = msg.data as AlarmoSnapshot;
+          const ver = snap.panelConfig?.frontendVersion;
+          if (ver) {
+            if (this.initialFrontendVersion === null) {
+              this.initialFrontendVersion = ver;
+            } else if (ver !== this.initialFrontendVersion) {
+              window.location.reload();
+              return;
+            }
+          }
+          this.snapshot.value = snap;
         } else if (msg.type === 'result' && typeof msg.id === 'number') {
           const resolver = this.pendingRequests.get(msg.id);
           if (resolver) {

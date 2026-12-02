@@ -150,6 +150,7 @@ export class MockAlarmoBackend implements AlarmBackend {
     delayTotalSeconds: 0,
     codeArmRequired: false,
     codeDisarmRequired: true,
+    codeFormat: 'number',
     chimeEnabled: true,
     showPanicButton: true,
     triggeredBy: null,
@@ -189,8 +190,13 @@ export class MockAlarmoBackend implements AlarmBackend {
   });
 
   public pinCode = '1234';
+  public textPassword = 'password';
   public exitDelaySeconds = 15;
   public entryDelaySeconds = 15;
+
+  private get activeCode(): string {
+    return this.snapshot.value.codeFormat === 'text' ? this.textPassword : this.pinCode;
+  }
 
   private countdownTimer: number | null = null;
 
@@ -253,12 +259,12 @@ export class MockAlarmoBackend implements AlarmBackend {
   public async arm(mode: ArmMode, options: ArmOptions = {}): Promise<ServiceResult> {
     const snap = this.snapshot.value;
 
-    if (snap.codeArmRequired && options.code !== this.pinCode) {
-      this.pushActivity('warning', 'Arm Rejected', `Invalid PIN entered for ${this.modeLabel(mode)}`);
+    if (snap.codeArmRequired && options.code !== this.activeCode) {
+      this.pushActivity('warning', 'Arm Rejected', `Invalid code entered for ${this.modeLabel(mode)}`);
       return {
         ok: false,
         reason: 'invalid_code',
-        message: 'Incorrect PIN code',
+        message: snap.codeFormat === 'text' ? 'Incorrect password' : 'Incorrect PIN code',
       };
     }
 
@@ -322,12 +328,12 @@ export class MockAlarmoBackend implements AlarmBackend {
   public async disarm(code?: string): Promise<ServiceResult> {
     const snap = this.snapshot.value;
 
-    if (snap.codeDisarmRequired && code !== this.pinCode) {
-      this.pushActivity('warning', 'Disarm Failed', 'Incorrect PIN entered');
+    if (snap.codeDisarmRequired && code !== this.activeCode) {
+      this.pushActivity('warning', 'Disarm Failed', 'Incorrect code entered');
       return {
         ok: false,
         reason: 'invalid_code',
-        message: 'Incorrect PIN code',
+        message: snap.codeFormat === 'text' ? 'Incorrect password' : 'Incorrect PIN code',
       };
     }
 
@@ -469,6 +475,14 @@ export class MockAlarmoBackend implements AlarmBackend {
 
   public setCodeArmRequired(required: boolean): void {
     this.snapshot.value.codeArmRequired = required;
+  }
+
+  public setCodeFormat(format: 'number' | 'text' | null): void {
+    this.snapshot.value.codeFormat = format;
+    this.snapshot.value.codeDisarmRequired = format !== null;
+    if (format === null) {
+      this.snapshot.value.codeArmRequired = false;
+    }
   }
 
   public setShowPanicButton(show: boolean): void {

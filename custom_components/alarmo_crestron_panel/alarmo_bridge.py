@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import datetime as dt
+import hashlib
 import io
 import json
 import logging
@@ -131,6 +132,16 @@ class AlarmoPanelCoordinator:
         self._lightbar_tasks: dict[str, asyncio.Task[Any]] = {}
         self._lightbar_patterns: dict[str, str] = {}
         self.skip_next_reload: set[str] = set()
+        self._frontend_version = self._compute_frontend_version()
+
+    def _compute_frontend_version(self) -> str:
+        index_path = Path(__file__).parent / "frontend" / "index.html"
+        if not index_path.exists():
+            return "dev"
+        try:
+            return hashlib.sha1(index_path.read_bytes()).hexdigest()[:12]
+        except OSError:
+            return "dev"
 
     @property
     def hub_cfg(self) -> dict[str, Any]:
@@ -549,14 +560,22 @@ class AlarmoPanelCoordinator:
         panel_theme = str(panel_cfg.get(CONF_PANEL_THEME, "inherit"))
         effective_theme = hub_theme if panel_theme == "inherit" else panel_theme
 
+        code_format = attrs.get("code_format")
+        code_arm_req = bool(attrs.get("code_arm_required", False))
+        if "code_disarm_required" in attrs:
+            code_disarm_req = bool(attrs["code_disarm_required"])
+        else:
+            code_disarm_req = code_format is not None
+
         return {
             "state": state,
             "targetMode": target_mode,
             "enabledModes": self._enabled_modes(supported_features),
             "delaySecondsRemaining": delay_val,
             "delayTotalSeconds": delay_val,
-            "codeArmRequired": bool(attrs.get("code_arm_required", False)),
-            "codeDisarmRequired": bool(attrs.get("code_disarm_required", True)),
+            "codeArmRequired": code_arm_req,
+            "codeDisarmRequired": code_disarm_req,
+            "codeFormat": code_format,
             "chimeEnabled": self._chime_enabled,
             "showPanicButton": bool(cfg.get(CONF_SHOW_PANIC, True)),
             "triggeredBy": self._last_triggered_by,
@@ -570,6 +589,7 @@ class AlarmoPanelCoordinator:
                 "entrySensors": entry_sensors,
                 "theme": effective_theme,
                 "wifiConnected": self._panel_wifi.get(panel_id),
+                "frontendVersion": self._frontend_version,
             },
         }
 
@@ -895,7 +915,14 @@ class AlarmoPanelIndexView(HomeAssistantView):
         html = await request.app["hass"].async_add_executor_job(
             self._index_path.read_text, "utf-8"
         )
-        return web.Response(text=html, content_type="text/html")
+        return web.Response(
+            text=html,
+            content_type="text/html",
+            headers={
+                "Cache-Control": "no-store, no-cache, must-revalidate, max-age=0",
+                "Pragma": "no-cache",
+            },
+        )
 
 
 def build_bootstrap_zip(base_url: str, panel_id: str, token: str) -> bytes:

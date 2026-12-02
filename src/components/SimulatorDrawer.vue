@@ -5,6 +5,7 @@ import type { ArmMode, PanelResolution, PanelTheme, ZoneSensor } from '../types/
 defineProps<{
   sensors: ZoneSensor[];
   codeArmRequired: boolean;
+  codeFormat: 'number' | 'text' | null;
   showPanicButton: boolean;
   enabledModes: ArmMode[];
   resolution: PanelResolution;
@@ -21,6 +22,7 @@ const emit = defineEmits<{
   (e: 'toggle-tamper', entityId: string, tamper: boolean): void;
   (e: 'toggle-low-battery', entityId: string, current: number | null): void;
   (e: 'toggle-code-arm', required: boolean): void;
+  (e: 'set-code-format', format: 'number' | 'text' | null): void;
   (e: 'toggle-panic-button', show: boolean): void;
   (e: 'set-enabled-modes', modes: ArmMode[]): void;
   (e: 'set-resolution', res: PanelResolution): void;
@@ -167,11 +169,41 @@ const emit = defineEmits<{
               5 Modes
             </button>
           </div>
+          <div class="res-row" style="flex-direction: row;">
+            <button
+              type="button"
+              class="res-btn"
+              style="flex: 1; text-align: center;"
+              :class="{ active: codeFormat === 'number' }"
+              @click="emit('set-code-format', 'number')"
+            >
+              PIN (1234)
+            </button>
+            <button
+              type="button"
+              class="res-btn"
+              style="flex: 1; text-align: center;"
+              :class="{ active: codeFormat === 'text' }"
+              @click="emit('set-code-format', 'text')"
+            >
+              Text (password)
+            </button>
+            <button
+              type="button"
+              class="res-btn"
+              style="flex: 1; text-align: center;"
+              :class="{ active: codeFormat === null }"
+              @click="emit('set-code-format', null)"
+            >
+              No Code
+            </button>
+          </div>
           <label class="toggle-row">
-            <span>Require PIN when arming (default: 1234)</span>
+            <span>Require code when arming</span>
             <input
               type="checkbox"
               :checked="codeArmRequired"
+              :disabled="codeFormat === null"
               @change="emit('toggle-code-arm', ($event.target as HTMLInputElement).checked)"
             />
           </label>
