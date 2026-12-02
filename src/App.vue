@@ -171,11 +171,12 @@ const pinUrgentState = computed<'pending' | 'triggered' | null>(() => {
 });
 
 const pinSubtitle = computed(() => {
+  const hint = isSimulatorMode ? ' (1234)' : '';
   if (snapshot.value.state === 'pending' && snapshot.value.triggeredBy) {
-    return `${snapshot.value.triggeredBy} opened · Enter PIN (1234)`;
+    return `${snapshot.value.triggeredBy} opened · Enter PIN${hint}`;
   }
   if (snapshot.value.state === 'triggered' && snapshot.value.triggeredBy) {
-    return `Triggered by ${snapshot.value.triggeredBy} · Enter PIN (1234)`;
+    return `Triggered by ${snapshot.value.triggeredBy} · Enter PIN${hint}`;
   }
   return undefined;
 });
@@ -398,6 +399,7 @@ function acknowledgeSystemAlert(): void {
         :error-message="pinModal.error"
         :countdown-seconds="snapshot.delaySecondsRemaining"
         :urgent-state="pinModal.action === 'disarm' ? pinUrgentState : null"
+        :show-demo-hint="isSimulatorMode"
         :compact="isCompact"
         @submit="handlePinSubmit"
         @cancel="pinModal.open = false"

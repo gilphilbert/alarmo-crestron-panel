@@ -26,13 +26,13 @@ const emit = defineEmits<{
 
       <h3>Zone Issues Detected</h3>
       <p class="desc">
-        Cannot arm {{ mode === 'home' ? 'Home' : mode }} while these sensors are open or offline:
+        Cannot arm {{ mode === 'home' ? 'Home' : mode }} while these sensors are active or offline:
       </p>
 
       <ul class="sensor-list">
         <li v-for="s in openSensors" :key="s.entityId">
           <span>{{ s.name }}</span>
-          <span class="area">{{ s.unavailable ? 'Offline' : 'Open' }} · {{ s.area }}</span>
+          <span class="area">{{ s.unavailable ? 'Offline' : 'Active' }} · {{ s.area }}</span>
         </li>
       </ul>
 

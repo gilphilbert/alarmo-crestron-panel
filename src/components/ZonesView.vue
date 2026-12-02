@@ -3,10 +3,12 @@ import { computed, ref } from 'vue';
 import {
   DoorOpen,
   DoorClosed,
-  Activity,
+  Footprints,
+  Radar,
   BatteryLow,
   BatteryFull,
   ShieldOff,
+  ShieldAlert,
   Flame,
   AlertTriangle,
 } from 'lucide-vue-next';
@@ -32,6 +34,20 @@ const counts = computed(() => ({
   battery: props.sensors.filter((s) => s.batteryLevel !== null && s.batteryLevel < 20).length,
   bypassed: props.sensors.filter((s) => s.bypassed).length,
 }));
+
+function sensorStateLabel(s: ZoneSensor): string {
+  if (s.unavailable) return 'Offline';
+  if (s.tamper || s.deviceClass === 'tamper') return s.isOpen || s.tamper ? 'Tamper' : 'OK';
+  if (
+    s.deviceClass === 'door' ||
+    s.deviceClass === 'window' ||
+    s.deviceClass === 'garage_door' ||
+    s.deviceClass === 'opening'
+  ) {
+    return s.isOpen ? 'Open' : 'Closed';
+  }
+  return s.isOpen ? 'Detected' : 'Clear';
+}
 
 const filteredSensors = computed(() => {
   switch (filter.value) {
@@ -99,9 +115,47 @@ const filteredSensors = computed(() => {
         }"
       >
         <div class="zone-icon">
-          <Flame v-if="sensor.deviceClass === 'smoke'" :size="20" />
-          <Activity v-else-if="sensor.deviceClass === 'motion'" :size="20" />
-          <AlertTriangle v-else-if="sensor.deviceClass === 'glass'" :size="20" />
+          <Flame
+            v-if="sensor.deviceClass === 'smoke' || sensor.deviceClass === 'gas' || sensor.deviceClass === 'carbon_monoxide'"
+            :size="20"
+          />
+          <ShieldAlert v-else-if="sensor.deviceClass === 'tamper'" :size="20" />
+          <Footprints v-else-if="sensor.deviceClass === 'motion'" :size="20" />
+          <Radar
+            v-else-if="sensor.deviceClass === 'occupancy' || sensor.deviceClass === 'presence'"
+            :size="20"
+          />
+          <AlertTriangle
+            v-else-if="sensor.deviceClass === 'glass' || sensor.deviceClass === 'vibration' || sensor.deviceClass === 'moisture'"
+            :size="20"
+          />
+          <svg
+            v-else-if="sensor.deviceClass === 'window'"
+            width="20"
+            height="20"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="2"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+            aria-hidden="true"
+          >
+            <!-- Outer frame & sill -->
+            <path d="M4 5h16v14H4z" />
+            <path d="M2 19h20" />
+            <!-- Right fixed pane with glass glint -->
+            <path d="M12 5v14" />
+            <path d="M15 9l2.5-2.5" />
+            <path d="M15 12l3-3" />
+            <!-- Left pane: closed vs swung-open casement -->
+            <path v-if="!sensor.isOpen" d="M7 9l2.5-2.5" />
+            <path
+              v-else
+              d="M4 5l5-2.5v19L4 19z"
+              fill="var(--bg-card)"
+            />
+          </svg>
           <DoorOpen v-else-if="sensor.isOpen" :size="20" />
           <DoorClosed v-else :size="20" />
         </div>
@@ -111,10 +165,14 @@ const filteredSensors = computed(() => {
           <div class="zone-meta">
             <span>{{ sensor.area }}</span>
             <span>·</span>
-            <span v-if="sensor.unavailable" class="text-red">Offline</span>
-            <span v-else-if="sensor.tamper" class="text-red">Tamper</span>
-            <span v-else :class="{ 'text-amber': sensor.isOpen, 'text-emerald': !sensor.isOpen }">
-              {{ sensor.isOpen ? 'Open' : 'Closed' }}
+            <span
+              :class="{
+                'text-red': sensor.unavailable || sensor.tamper,
+                'text-amber': !sensor.unavailable && !sensor.tamper && sensor.isOpen,
+                'text-emerald': !sensor.unavailable && !sensor.tamper && !sensor.isOpen,
+              }"
+            >
+              {{ sensorStateLabel(sensor) }}
             </span>
             <template v-if="sensor.batteryLevel !== null">
               <span>·</span>

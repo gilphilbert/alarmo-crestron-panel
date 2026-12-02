@@ -143,6 +143,15 @@ const emit = defineEmits<{
               type="button"
               class="res-btn"
               style="flex: 1; text-align: center;"
+              :class="{ active: enabledModes.length === 2 }"
+              @click="emit('set-enabled-modes', ['away', 'home'])"
+            >
+              2 Modes
+            </button>
+            <button
+              type="button"
+              class="res-btn"
+              style="flex: 1; text-align: center;"
               :class="{ active: enabledModes.length === 3 }"
               @click="emit('set-enabled-modes', ['away', 'home', 'night'])"
             >
@@ -155,7 +164,7 @@ const emit = defineEmits<{
               :class="{ active: enabledModes.length === 5 }"
               @click="emit('set-enabled-modes', ['away', 'home', 'night', 'vacation', 'custom'])"
             >
-              All 5 Modes
+              5 Modes
             </button>
           </div>
           <label class="toggle-row">

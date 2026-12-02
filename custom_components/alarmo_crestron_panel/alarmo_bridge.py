@@ -78,6 +78,22 @@ from .const import (
 _LOGGER = logging.getLogger(__name__)
 
 ALL_MODES = ["away", "home", "night", "vacation", "custom"]
+VALID_DEVICE_CLASSES = {
+    "door",
+    "window",
+    "garage_door",
+    "opening",
+    "motion",
+    "occupancy",
+    "presence",
+    "glass",
+    "vibration",
+    "smoke",
+    "gas",
+    "carbon_monoxide",
+    "moisture",
+    "tamper",
+}
 # AlarmControlPanelEntityFeature bitmask values in HA
 FEATURE_ARM_HOME = 1
 FEATURE_ARM_AWAY = 2
@@ -473,13 +489,15 @@ class AlarmoPanelCoordinator:
                     except ValueError:
                         bat_level = None
 
+            dev_class = (st.attributes.get("device_class") if st else None) or "door"
             tamper = False
+            if dev_class == "tamper" and st is not None and st.state == "on":
+                tamper = True
             tamper_eid = self._tamper_map.get(eid)
             if tamper_eid:
                 t_st = self.hass.states.get(tamper_eid)
-                tamper = t_st is not None and t_st.state == "on"
+                tamper = tamper or (t_st is not None and t_st.state == "on")
 
-            dev_class = (st.attributes.get("device_class") if st else None) or "door"
             is_open = (st is not None and st.state == "on") or (eid in open_attr)
             unavailable = st is None or st.state in ("unavailable", "unknown")
 
@@ -491,7 +509,7 @@ class AlarmoPanelCoordinator:
                     "entityId": eid,
                     "name": (st.name if st else eid),
                     "area": area_name,
-                    "deviceClass": dev_class if dev_class in ("door", "window", "motion", "glass", "smoke", "tamper") else "door",
+                    "deviceClass": dev_class if dev_class in VALID_DEVICE_CLASSES else "door",
                     "isOpen": is_open,
                     "bypassed": eid in bypassed_set,
                     "modes": mapped_modes,
@@ -612,6 +630,12 @@ class AlarmoPanelCoordinator:
                         "ok": False,
                         "reason": "open_sensors",
                         "message": "Open or offline zones detected",
+                    }
+                if st.attributes.get("code_arm_required"):
+                    return {
+                        "ok": False,
+                        "reason": "invalid_code",
+                        "message": "Incorrect PIN code",
                     }
             return {"ok": True}
 

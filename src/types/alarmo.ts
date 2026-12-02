@@ -20,9 +20,17 @@ export type PanelTheme = 'dark' | 'light';
 export type SensorDeviceClass =
   | 'door'
   | 'window'
+  | 'garage_door'
+  | 'opening'
   | 'motion'
+  | 'occupancy'
+  | 'presence'
   | 'glass'
+  | 'vibration'
   | 'smoke'
+  | 'gas'
+  | 'carbon_monoxide'
+  | 'moisture'
   | 'tamper';
 
 export interface ZoneSensor {
