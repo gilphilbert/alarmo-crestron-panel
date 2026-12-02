@@ -1,9 +1,9 @@
 import { defineConfig } from 'vite';
 import vue from '@vitejs/plugin-vue';
 
-export default defineConfig({
+export default defineConfig(({ mode }) => ({
   plugins: [vue()],
-  base: './',
+  base: mode === 'production' ? '/alarmo-panel/' : './',
   build: {
     target: 'chrome87',
     outDir: 'custom_components/alarmo_crestron_panel/frontend',
@@ -15,4 +15,4 @@ export default defineConfig({
     port: 5173,
     allowedHosts: true,
   },
-});
+}));

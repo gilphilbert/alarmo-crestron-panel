@@ -12,6 +12,7 @@ from .alarmo_bridge import (
     AlarmoPanelBootstrapView,
     AlarmoPanelCoordinator,
     AlarmoPanelHealthView,
+    AlarmoPanelIndexView,
     AlarmoPanelWsView,
 )
 from .const import (
@@ -44,10 +45,18 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
 
         if not domain_data.get("http_registered"):
             frontend_dir = Path(__file__).parent / "frontend"
-            if frontend_dir.exists():
+            assets_dir = frontend_dir / "assets"
+            if assets_dir.exists():
                 await hass.http.async_register_static_paths(
-                    [StaticPathConfig(PANEL_URL_PATH, str(frontend_dir), cache_headers=False)]
+                    [
+                        StaticPathConfig(
+                            f"{PANEL_URL_PATH}/assets",
+                            str(assets_dir),
+                            cache_headers=False,
+                        )
+                    ]
                 )
+            hass.http.register_view(AlarmoPanelIndexView(frontend_dir / "index.html"))
             hass.http.register_view(AlarmoPanelWsView(coordinator))
             hass.http.register_view(AlarmoPanelHealthView())
             hass.http.register_view(AlarmoPanelBootstrapView(coordinator))
@@ -113,5 +122,9 @@ async def async_unload_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
 
 
 async def _async_reload_entry(hass: HomeAssistant, entry: ConfigEntry) -> None:
-    """Reload entry when options change."""
+    """Reload entry when options change (skipping self-healing IP updates)."""
+    coordinator: AlarmoPanelCoordinator | None = hass.data.get(DOMAIN, {}).get("coordinator")
+    if coordinator and entry.entry_id in coordinator.skip_next_reload:
+        coordinator.skip_next_reload.discard(entry.entry_id)
+        return
     await hass.config_entries.async_reload(entry.entry_id)
