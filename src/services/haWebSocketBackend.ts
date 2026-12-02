@@ -76,6 +76,7 @@ export class HaWebSocketBackend implements AlarmBackend {
             this.pendingRequests.delete(msg.id);
             resolver({
               ok: Boolean(msg.ok),
+              reason: msg.reason,
               message: msg.message,
             });
           }

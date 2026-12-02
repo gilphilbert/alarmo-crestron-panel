@@ -113,6 +113,7 @@ class AlarmoPanelCoordinator:
         self._panel_wifi: dict[str, bool | None] = {}
         self._lightbar_tasks: dict[str, asyncio.Task[Any]] = {}
         self._lightbar_patterns: dict[str, str] = {}
+        self.skip_next_reload: set[str] = set()
 
     @property
     def hub_cfg(self) -> dict[str, Any]:
@@ -171,7 +172,9 @@ class AlarmoPanelCoordinator:
 
     def unregister_panel(self, panel_id: str) -> None:
         self.panels.pop(panel_id, None)
-        self.websockets.pop(panel_id, None)
+        ws_set = self.websockets.pop(panel_id, set())
+        for ws in list(ws_set):
+            self.hass.async_create_task(ws.close())
         self._panel_dialogs.pop(panel_id, None)
         self._lightbar_patterns.pop(panel_id, None)
         task = self._lightbar_tasks.pop(panel_id, None)
@@ -566,6 +569,10 @@ class AlarmoPanelCoordinator:
             if code:
                 data["code"] = code
             await self.hass.services.async_call("alarm_control_panel", "alarm_disarm", data, blocking=True)
+            await asyncio.sleep(0.15)
+            st = self.hass.states.get(alarm_eid)
+            if st and st.state != "disarmed":
+                return {"ok": False, "reason": "invalid_code", "message": "Incorrect PIN code"}
             return {"ok": True}
 
         if cmd == "panic":
@@ -717,6 +724,7 @@ class AlarmoPanelCoordinator:
                 current_host or "<unset>",
                 remote_ip,
             )
+            self.skip_next_reload.add(entry.entry_id)
             self.hass.config_entries.async_update_entry(
                 entry,
                 data={**entry.data, CONF_PANEL_HOST: remote_ip},
@@ -792,6 +800,26 @@ class AlarmoPanelHealthView(HomeAssistantView):
 
     async def get(self, request: web.Request) -> web.Response:
         return web.json_response({"status": "ok", "domain": DOMAIN})
+
+
+class AlarmoPanelIndexView(HomeAssistantView):
+    """Serve frontend/index.html at /alarmo-panel so bare directory URLs never 404."""
+
+    url = PANEL_URL_PATH
+    extra_urls = [f"{PANEL_URL_PATH}/", f"{PANEL_URL_PATH}/index.html"]
+    name = "alarmo_crestron_panel:index"
+    requires_auth = False
+
+    def __init__(self, index_path: Path) -> None:
+        self._index_path = index_path
+
+    async def get(self, request: web.Request) -> web.Response:
+        if not self._index_path.exists():
+            raise web.HTTPNotFound(text="Frontend bundle not found")
+        html = await request.app["hass"].async_add_executor_job(
+            self._index_path.read_text, "utf-8"
+        )
+        return web.Response(text=html, content_type="text/html")
 
 
 def build_bootstrap_zip(base_url: str, panel_id: str, token: str) -> bytes:
