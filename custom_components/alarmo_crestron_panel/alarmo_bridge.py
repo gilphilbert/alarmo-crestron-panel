@@ -162,7 +162,7 @@ class AlarmoPanelCoordinator:
         self._lightbar_tasks: dict[str, asyncio.Task[Any]] = {}
         self._lightbar_patterns: dict[str, str] = {}
         self.skip_next_reload: set[str] = set()
-        self._frontend_version = self._compute_frontend_version()
+        self._frontend_version = "dev"
 
     def _compute_frontend_version(self) -> str:
         index_path = Path(__file__).parent / "frontend" / "index.html"
@@ -182,6 +182,9 @@ class AlarmoPanelCoordinator:
 
     async def async_start(self) -> None:
         """Load Alarmo metadata and start state/event listeners."""
+        self._frontend_version = await self.hass.async_add_executor_job(
+            self._compute_frontend_version
+        )
         await self._async_load_alarmo_storage()
         self._rebuild_device_maps()
         self._register_listeners()
@@ -897,14 +900,20 @@ class AlarmoPanelWsView(HomeAssistantView):
     name = "api:alarmo_crestron_panel:ws"
     requires_auth = False
 
-    def __init__(self, coordinator: AlarmoPanelCoordinator) -> None:
-        self.coordinator = coordinator
+    def __init__(self, hass: HomeAssistant) -> None:
+        self.hass = hass
 
     async def get(self, request: web.Request) -> web.WebSocketResponse:
+        coordinator: AlarmoPanelCoordinator | None = self.hass.data.get(DOMAIN, {}).get(
+            "coordinator"
+        )
+        if not coordinator:
+            raise web.HTTPServiceUnavailable(text="Hub coordinator not ready")
+
         panel_id = request.query.get("panel", "")
         token = request.query.get("token", "")
 
-        panel_info = self.coordinator.panels.get(panel_id)
+        panel_info = coordinator.panels.get(panel_id)
         if not panel_info:
             raise web.HTTPUnauthorized(text="Unknown panel")
 
@@ -912,23 +921,23 @@ class AlarmoPanelWsView(HomeAssistantView):
         if entry.data.get(CONF_PANEL_TOKEN) != token:
             raise web.HTTPUnauthorized(text="Invalid panel token")
 
-        self.coordinator.update_panel_ip_if_changed(panel_id, request.remote)
+        coordinator.update_panel_ip_if_changed(panel_id, request.remote)
 
         cfg = {**entry.data, **entry.options}
         if cfg.get(CONF_SSH_ENABLED) and cfg.get(CONF_HAS_LIGHTBAR):
-            self.coordinator.hass.async_create_task(
-                self.coordinator._async_init_lightbar(panel_id)
+            coordinator.hass.async_create_task(
+                coordinator._async_init_lightbar(panel_id)
             )
 
         ws = web.WebSocketResponse(heartbeat=30)
         await ws.prepare(request)
 
-        ws_set = self.coordinator.websockets.setdefault(panel_id, set())
+        ws_set = coordinator.websockets.setdefault(panel_id, set())
         ws_set.add(ws)
 
         try:
             await ws.send_json(
-                {"type": "snapshot", "data": self.coordinator.build_snapshot(panel_id)}
+                {"type": "snapshot", "data": coordinator.build_snapshot(panel_id)}
             )
             async for msg in ws:
                 if msg.type == WSMsgType.TEXT:
@@ -937,7 +946,10 @@ class AlarmoPanelWsView(HomeAssistantView):
                     except json.JSONDecodeError:
                         continue
                     req_id = payload.get("id")
-                    res = await self.coordinator.handle_ws_command(panel_id, payload)
+                    active_coord = (
+                        self.hass.data.get(DOMAIN, {}).get("coordinator") or coordinator
+                    )
+                    res = await active_coord.handle_ws_command(panel_id, payload)
                     await ws.send_json({"type": "result", "id": req_id, **res})
                 elif msg.type == WSMsgType.ERROR:
                     break
@@ -1048,13 +1060,19 @@ class AlarmoPanelBootstrapView(HomeAssistantView):
     name = "api:alarmo_crestron_panel:bootstrap"
     requires_auth = False
 
-    def __init__(self, coordinator: AlarmoPanelCoordinator) -> None:
-        self.coordinator = coordinator
+    def __init__(self, hass: HomeAssistant) -> None:
+        self.hass = hass
 
     async def get(self, request: web.Request) -> web.Response:
+        coordinator: AlarmoPanelCoordinator | None = self.hass.data.get(DOMAIN, {}).get(
+            "coordinator"
+        )
+        if not coordinator:
+            raise web.HTTPServiceUnavailable(text="Hub coordinator not ready")
+
         panel_id = request.query.get("panel", "")
         token = request.query.get("token", "")
-        panel_info = self.coordinator.panels.get(panel_id)
+        panel_info = coordinator.panels.get(panel_id)
         if not panel_info:
             raise web.HTTPUnauthorized(text="Unknown panel")
         entry: ConfigEntry = panel_info["entry"]
