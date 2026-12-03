@@ -8,7 +8,7 @@ from typing import Any
 import voluptuous as vol
 
 from homeassistant import config_entries
-from homeassistant.core import callback
+from homeassistant.core import HomeAssistant, callback
 from homeassistant.data_entry_flow import FlowResult
 from homeassistant.helpers import selector
 from homeassistant.util import slugify
@@ -18,6 +18,7 @@ try:
 except ImportError:  # pragma: no cover
     DhcpServiceInfo = Any  # type: ignore[misc, assignment]
 
+from .alarmo_bridge import detect_alarmo_entity
 from .const import (
     CONF_ALARM_ENTITY,
     CONF_BRIGHTNESS_IDLE,
@@ -74,12 +75,17 @@ from .const import (
 )
 
 
-def _hub_schema(defaults: dict[str, Any]) -> vol.Schema:
+def _hub_schema(defaults: dict[str, Any], hass: HomeAssistant | None = None) -> vol.Schema:
+    default_alarm = (
+        detect_alarmo_entity(hass, defaults.get(CONF_ALARM_ENTITY))
+        if hass is not None
+        else defaults.get(CONF_ALARM_ENTITY, "alarm_control_panel.alarmo")
+    )
     return vol.Schema(
         {
             vol.Required(
                 CONF_ALARM_ENTITY,
-                default=defaults.get(CONF_ALARM_ENTITY, "alarm_control_panel.alarmo"),
+                default=default_alarm,
             ): selector.EntitySelector(
                 selector.EntitySelectorConfig(domain="alarm_control_panel")
             ),
@@ -387,7 +393,7 @@ class AlarmoCrestronConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
 
         return self.async_show_form(
             step_id="hub",
-            data_schema=_hub_schema({}),
+            data_schema=_hub_schema({}, hass=self.hass),
         )
 
     async def async_step_panel(
@@ -495,7 +501,7 @@ class AlarmoCrestronOptionsFlow(config_entries.OptionsFlow):
         merged = {**self._entry.data, **self._entry.options}
         return self.async_show_form(
             step_id="hub_options",
-            data_schema=_hub_schema(merged),
+            data_schema=_hub_schema(merged, hass=self.hass),
         )
 
     async def async_step_panel_options(
