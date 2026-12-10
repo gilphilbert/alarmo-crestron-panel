@@ -9,6 +9,12 @@ from dataclasses import dataclass
 _LOGGER = logging.getLogger(__name__)
 
 
+def _import_asyncssh():  # type: ignore[no-untyped-def]
+    import asyncssh
+
+    return asyncssh
+
+
 @dataclass(slots=True)
 class CrestronSshConfig:
     """Connection parameters for a Crestron TSW panel."""
@@ -26,6 +32,13 @@ class CrestronSshClient:
     def __init__(self, config: CrestronSshConfig) -> None:
         self.config = config
         self._lock = asyncio.Lock()
+        self._asyncssh: object | None = None
+        self.last_error: str | None = None
+
+    async def _get_asyncssh(self):  # type: ignore[no-untyped-def]
+        if self._asyncssh is None:
+            self._asyncssh = await asyncio.to_thread(_import_asyncssh)
+        return self._asyncssh
 
     async def run_commands(self, commands: list[str]) -> bool:
         """Run one or more Crestron console commands over SSH."""
@@ -33,7 +46,7 @@ class CrestronSshClient:
             return False
 
         try:
-            import asyncssh
+            asyncssh = await self._get_asyncssh()
         except ImportError:
             _LOGGER.warning("asyncssh is not installed; skipping SSH command")
             return False
@@ -106,7 +119,7 @@ class CrestronSshClient:
         if not self.config.host:
             return None
         try:
-            import asyncssh
+            asyncssh = await self._get_asyncssh()
         except ImportError:
             return None
 
@@ -137,12 +150,17 @@ class CrestronSshClient:
 
     async def provision_user_project(self, zip_bytes: bytes) -> bool:
         """Upload a minimal UserProject redirect archive via SFTP and load it."""
+        self.last_error = None
         if not self.config.host:
+            self.last_error = "Panel IP/host is not configured"
+            _LOGGER.warning("Cannot provision Crestron panel: %s", self.last_error)
             return False
 
         try:
-            import asyncssh
-        except ImportError:
+            asyncssh = await self._get_asyncssh()
+        except ImportError as err:
+            self.last_error = f"asyncssh is not installed: {err}"
+            _LOGGER.warning("Cannot provision Crestron panel: %s", self.last_error)
             return False
 
         connect_kwargs: dict[str, object] = {
@@ -159,21 +177,38 @@ class CrestronSshClient:
 
         async with self._lock:
             try:
+                _LOGGER.info(
+                    "Provisioning Crestron UserProject on %s:%s (%d bytes)",
+                    self.config.host,
+                    self.config.port,
+                    len(zip_bytes),
+                )
                 async with asyncssh.connect(**connect_kwargs) as conn:  # type: ignore[arg-type]
                     async with conn.start_sftp_client() as sftp:
                         async with sftp.open("/display/alarmo_panel.ch5z", "wb") as remote_file:
                             await remote_file.write(zip_bytes)
                     for cmd in (
-                        "APPMODE UserProject",
+                        "APPMODE DISABLE",
                         "BROWSERCACHE OFF",
                         "PROJECTLOAD",
                     ):
-                        await asyncio.wait_for(conn.run(cmd, check=False), timeout=8)
+                        res = await asyncio.wait_for(conn.run(cmd, check=False), timeout=10)
+                        out = (res.stdout or "").strip()
+                        err_out = (res.stderr or "").strip()
+                        _LOGGER.info(
+                            "Crestron %s -> %s (exit=%s, stdout=%r, stderr=%r)",
+                            self.config.host,
+                            cmd,
+                            res.exit_status,
+                            out,
+                            err_out,
+                        )
                 return True
             except Exception as err:  # noqa: BLE001
+                self.last_error = f"{type(err).__name__}: {err}"
                 _LOGGER.warning(
                     "Failed to provision Crestron UserProject on %s: %s",
                     self.config.host,
-                    err,
+                    self.last_error,
                 )
                 return False
