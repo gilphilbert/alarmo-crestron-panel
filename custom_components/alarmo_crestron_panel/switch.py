@@ -7,13 +7,12 @@ from typing import Any
 from homeassistant.components.switch import SwitchEntity
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant
-from homeassistant.helpers.device_registry import DeviceInfo
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 
+from .alarmo_bridge import build_panel_device_info
 from .const import (
     CONF_ENTRY_TYPE,
     CONF_PANEL_ID,
-    CONF_PANEL_NAME,
     CONF_SSH_ENABLED,
     DOMAIN,
     ENTRY_TYPE_PANEL,
@@ -50,12 +49,7 @@ class CrestronScreenSwitch(SwitchEntity):
         self._panel_id = panel_id
         self._ssh = ssh
         self._attr_unique_id = f"{panel_id}_screen"
-        self._attr_device_info = DeviceInfo(
-            identifiers={(DOMAIN, panel_id)},
-            name=f"{entry.data.get(CONF_PANEL_NAME, panel_id)} Panel",
-            manufacturer="Crestron",
-            model="TSW Touch Screen",
-        )
+        self._attr_device_info = build_panel_device_info(entry)
 
     async def async_turn_on(self, **kwargs: Any) -> None:
         if await self._ssh.set_standby(False):  # type: ignore[attr-defined]

@@ -2,6 +2,7 @@
 import { computed, onMounted, onUnmounted, ref } from 'vue';
 import { Shield, Lock, ShieldAlert } from 'lucide-vue-next';
 import type { AlarmState } from '../types/alarmo';
+import { formatHaClock } from '../utils/haClock';
 
 const props = defineProps<{
   state: AlarmState;
@@ -12,7 +13,7 @@ const emit = defineEmits<{
   (e: 'wake'): void;
 }>();
 
-const now = ref(new Date());
+const nowMs = ref(Date.now());
 let timer: number | null = null;
 let wakeTimer: number | null = null;
 
@@ -27,7 +28,7 @@ function scheduleWake(): void {
 
 onMounted(() => {
   timer = window.setInterval(() => {
-    now.value = new Date();
+    nowMs.value = Date.now();
   }, 1000);
 });
 
@@ -40,21 +41,9 @@ onUnmounted(() => {
   }
 });
 
-const timeText = computed(() =>
-  now.value.toLocaleTimeString('en-US', {
-    hour: 'numeric',
-    minute: '2-digit',
-    hour12: true,
-  }),
-);
-
-const dateText = computed(() =>
-  now.value.toLocaleDateString('en-US', {
-    weekday: 'short',
-    month: 'short',
-    day: 'numeric',
-  }),
-);
+const clockFormatted = computed(() => formatHaClock(nowMs.value));
+const timeText = computed(() => clockFormatted.value.fullTime);
+const dateText = computed(() => clockFormatted.value.dateShort);
 
 const stateLabel = computed(() => {
   switch (props.state) {

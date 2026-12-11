@@ -1,3 +1,7 @@
+<p align="center">
+  <img src="custom_components/alarmo_crestron_panel/brand/icon.png" alt="Alarmo Crestron Panel" width="128" />
+</p>
+
 # Alarmo Crestron Panel
 
 A standalone, HACS-ready Home Assistant custom integration and Vue 3 / TypeScript wall-panel interface for [Alarmo](https://github.com/nielsfaber/alarmo). It turns PoE-powered Crestron `TSW-560`, `TSW-760`, `TSW-1060`, `TSW-570`, `TSW-770`, and `TSW-1070` touch screens into dedicated alarm keypads without needing a Crestron control processor.
@@ -34,9 +38,9 @@ In reality, most wall-mounted dashboards end up exposing too much of Home Assist
 | `TSW-560`, `TSW-760`, `TSW-1060` | ![Yes](https://img.shields.io/badge/Yes-16a34a?style=flat-square) | Update firmware to `v3.001.0026+` (Chromium 87). Uses the built-in `UserProject` boot-redirect `.ch5z` to auto-launch on reboot. |
 | `TSW-570`, `TSW-770`, `TSW-1070` | ![Yes](https://img.shields.io/badge/Yes-16a34a?style=flat-square) | Modern Android/Chromium hardware; provisioned automatically from Home Assistant over SSH just like the x60 series (no hand-typing URLs or tokens). |
 | `TSW-550`, `TSW-552`, `TSW-750` | ![No](https://img.shields.io/badge/No-dc2626?style=flat-square) | Legacy Windows Embedded / Smart Graphics firmware with no modern HTML5/Chromium browser. |
-| `TSS-*` (e.g. `TSS-760`, `TSS-770`) | ![No](https://img.shields.io/badge/No-dc2626?style=flat-square) | Room-scheduling models software-locked to Teams/Zoom/Crestron Scheduling; custom `UserProject` HTML5 apps are blocked. |
+| `TSS-*` (e.g. `TSS-760`, `TSS-770`) | ![Manual](https://img.shields.io/badge/Manual-f59e0b?style=flat-square) | Supported with SSH display and `TSW-*-LB` lightbar control, but `UserProject` auto-deploy is blocked by scheduling firmware. Configuration is manual: set Application Mode to `EMS` in the panel's web UI and paste the panel link from Home Assistant into the `EMS` address field. |
 
-Note on USB light bars (`TSW-760-LB` / `TSW-770-LB`): Crestron requires an 802.3at PoE+ switch port or PoE+ injector to power both the touch screen and the attached light bar. When light bar support is enabled, the integration automatically sends `poeplus on` and `usbpower on` over SSH.
+Note on USB light bars (`TSW-760-LB` / `TSW-770-LB`): Crestron requires an 802.3at PoE+ switch port (with LLDP enabled so the panel negotiates PoE+) or a PoE+ injector to power both the touch screen and the attached light bar. When light bar support is enabled, the integration automatically sends `poeplus on` and `usbpower on` over SSH (rebooting the panel once if PoE+ was disabled) and drives the RGB channels via Crestron's reserved joins.
 
 Note on other devices: Because each panel is just a dedicated web endpoint, you can also add any standard tablet (such as a 7-inch Android tablet or iPad running a kiosk browser) or desktop browser as a Panel entry - simply leave SSH disabled for that entry and open its panel URL.
 
@@ -61,7 +65,8 @@ The recommended workflow is to enable SSH on each Crestron panel first so Home A
 2. In Home Assistant, go to Settings -> Devices & Services -> Add Integration -> `Alarmo Crestron Panel`.
 3. Complete the Hub setup first: pick your `alarm_control_panel` entity (e.g. `alarm_control_panel.alarmo`), choose which entities appear in `Smart Home`, set your Daydream schedule, Panic button visibility, global brightness presets, and light bar patterns.
 4. Add each Crestron panel (either via automatic DHCP discovery or by clicking `Add Integration` -> `Alarmo Crestron Panel` -> `Add Crestron TSW Panel`) and enter its SSH credentials.
-5. Open the panel's device page in Home Assistant and press `Provision Boot Redirect`. Home Assistant uploads the `.ch5z` boot-redirect package over SFTP and configures `APPMODE UserProject` and `BROWSERCACHE OFF` automatically - using your Home Assistant server's LAN IP address rather than `homeassistant.local` (older Android WebViews on `TSW-x60` do not reliably resolve `.local` mDNS).
+5. For `TSW-*` panels, open the panel's device page in Home Assistant and press `Provision Boot Redirect`. Home Assistant uploads the `.ch5z` boot-redirect package over SFTP and configures `APPMODE DISABLE` and `BROWSERCACHE OFF` automatically - using your Home Assistant server's LAN IP address rather than `homeassistant.local` (older Android WebViews on `TSW-x60` do not reliably resolve `.local` mDNS).
+   - For `TSS-*` panels (such as `TSS-760`), `UserProject` auto-deploy is not supported; instead, copy the panel URL from the panel's page in Home Assistant (`http://<HA_IP>:8123/alarmo-panel?panel=<panel_id>&token=<panel_token>`), open the panel's web UI (Settings -> Applications), set Application Mode to `EMS`, and paste that URL into the `EMS` address setting. SSH brightness, standby, and `TSW-*-LB` lightbar control still work automatically once configured.
 6. If Home Assistant sits behind a reverse proxy (Nginx, Caddy, etc.), make sure `use_x_forwarded_for: true` and `trusted_proxies` are configured in `configuration.yaml` so self-healing DHCP IP tracking sees the panel's real LAN IP.
 
 ## Local UI Development (Browser Simulator)

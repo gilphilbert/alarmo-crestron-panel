@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 import secrets
 from typing import Any
 
@@ -42,6 +43,7 @@ from .const import (
     CONF_PANEL_HOST,
     CONF_PANEL_ID,
     CONF_PANEL_MAC,
+    CONF_PANEL_MODEL,
     CONF_PANEL_NAME,
     CONF_PANEL_THEME,
     CONF_PANEL_TOKEN,
@@ -439,7 +441,13 @@ class AlarmoCrestronConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
         await self.async_set_unique_id(mac)
         self._abort_if_unique_id_configured(updates={CONF_PANEL_HOST: host})
 
-        self._dhcp_info = {"mac": mac, "host": host, "hostname": hostname}
+        model_match = re.search(r"\b(TS[SW]-\d{3,4})\b", hostname, re.IGNORECASE)
+        self._dhcp_info = {
+            "mac": mac,
+            "host": host,
+            "hostname": hostname,
+            "model": model_match.group(1).upper() if model_match else "",
+        }
         self.context["title_placeholders"] = {"name": hostname, "host": host}
         return await self.async_step_dhcp_confirm()
 
@@ -450,7 +458,7 @@ class AlarmoCrestronConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
         if user_input is not None:
             panel_name = user_input[CONF_PANEL_NAME].strip()
             panel_id = slugify(panel_name) or f"panel_{secrets.token_hex(3)}"
-            data = {
+            data: dict[str, Any] = {
                 CONF_ENTRY_TYPE: ENTRY_TYPE_PANEL,
                 CONF_PANEL_ID: panel_id,
                 CONF_PANEL_TOKEN: secrets.token_urlsafe(24),
@@ -458,6 +466,8 @@ class AlarmoCrestronConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
                 CONF_PANEL_MAC: self._dhcp_info["mac"],
                 **user_input,
             }
+            if self._dhcp_info.get("model"):
+                data[CONF_PANEL_MODEL] = self._dhcp_info["model"]
             return self.async_create_entry(title=f"Panel: {panel_name}", data=data)
 
         return self.async_show_form(

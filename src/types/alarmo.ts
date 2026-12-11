@@ -70,6 +70,8 @@ export interface PanelConfig {
   theme?: PanelTheme;
   wifiConnected?: boolean | null;
   frontendVersion?: string;
+  serverTimeMs?: number;
+  serverTzOffsetMin?: number;
 }
 
 export interface AlarmoSnapshot {

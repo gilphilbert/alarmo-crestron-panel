@@ -219,19 +219,20 @@ defineExpose({ clearCode });
 }
 
 .pin-modal {
-  width: 340px;
+  width: 420px;
+  max-width: 92%;
   max-height: 96%;
   overflow-y: auto;
   background: var(--bg-elevated);
   border-radius: 24px;
-  padding: 24px;
+  padding: 20px 24px;
   text-align: center;
   position: relative;
   box-shadow: 0 24px 60px rgba(0, 0, 0, 0.35);
 }
 
 .pin-modal.compact {
-  width: 340px;
+  width: 360px;
   padding: 14px 20px;
   border-radius: 20px;
 }
@@ -417,8 +418,8 @@ h3 {
 }
 
 .dot {
-  width: 12px;
-  height: 12px;
+  width: 14px;
+  height: 14px;
   border-radius: 50%;
   border: 2px solid var(--border-strong);
   transition: background-color 0.12s ease, border-color 0.12s ease;
@@ -439,7 +440,7 @@ h3 {
 .keypad {
   display: grid;
   grid-template-columns: repeat(3, 1fr);
-  gap: 10px;
+  gap: 12px;
   margin-top: 14px;
 }
 
@@ -449,11 +450,11 @@ h3 {
 }
 
 .key {
-  height: 64px;
-  border-radius: 14px;
+  height: 74px;
+  border-radius: 16px;
   background: var(--bg-key);
   border: 1px solid var(--border-subtle);
-  font-size: 22px;
+  font-size: 26px;
   font-weight: 600;
   display: flex;
   align-items: center;
@@ -462,8 +463,8 @@ h3 {
 }
 
 .compact .key {
-  height: 66px;
-  font-size: 21px;
+  height: 68px;
+  font-size: 22px;
   border-radius: 12px;
 }
 

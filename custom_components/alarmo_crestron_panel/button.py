@@ -7,15 +7,15 @@ from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import EntityCategory
 from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import HomeAssistantError
-from homeassistant.helpers.device_registry import DeviceInfo
+from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 from homeassistant.helpers.network import get_url
 
-from .alarmo_bridge import build_bootstrap_zip
+from .alarmo_bridge import build_bootstrap_zip, build_panel_device_info
 from .const import (
     CONF_ENTRY_TYPE,
     CONF_PANEL_ID,
-    CONF_PANEL_NAME,
+    CONF_PANEL_MODEL,
     CONF_PANEL_TOKEN,
     CONF_SSH_ENABLED,
     DOMAIN,
@@ -36,6 +36,15 @@ async def async_setup_entry(
         return
 
     panel_id = entry.data[CONF_PANEL_ID]
+    model = str(entry.data.get(CONF_PANEL_MODEL, "")).upper()
+    if model.startswith("TSS-"):
+        # TSS scheduling panels lock out UserProject/.ch5z deployment; remove any stale button entity.
+        ent_reg = er.async_get(hass)
+        stale_eid = ent_reg.async_get_entity_id("button", DOMAIN, f"{panel_id}_provision_boot")
+        if stale_eid:
+            ent_reg.async_remove(stale_eid)
+        return
+
     coordinator = hass.data[DOMAIN]["coordinator"]
     ssh = coordinator.panels[panel_id]["ssh"]
     async_add_entities([CrestronProvisionButton(hass, entry, panel_id, ssh)])
@@ -57,12 +66,7 @@ class CrestronProvisionButton(ButtonEntity):
         self._panel_id = panel_id
         self._ssh = ssh
         self._attr_unique_id = f"{panel_id}_provision_boot"
-        self._attr_device_info = DeviceInfo(
-            identifiers={(DOMAIN, panel_id)},
-            name=f"{entry.data.get(CONF_PANEL_NAME, panel_id)} Panel",
-            manufacturer="Crestron",
-            model="TSW Touch Screen",
-        )
+        self._attr_device_info = build_panel_device_info(entry)
 
     async def async_press(self) -> None:
         base_url = get_url(self._hass, prefer_external=False)

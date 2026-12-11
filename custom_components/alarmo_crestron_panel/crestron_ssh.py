@@ -108,23 +108,21 @@ class CrestronSshClient:
         return await self.run_commands([f"BROWSEROPEN {url}"])
 
     async def set_lightbar_rgb(self, red: int, green: int, blue: int) -> bool:
-        """Set TSW-760-LB / 770-LB USB light bar RGB intensities (0-100) via reserved joins."""
+        """Set TSW-760-LB / 770-LB USB light bar RGB intensities (0-100)."""
         r = max(0, min(100, int(red)))
         g = max(0, min(100, int(green)))
         b = max(0, min(100, int(blue)))
         cmds: list[str] = []
-        for digital_join, analog_join, val in (
-            (30025, 33354, r),
-            (30026, 33355, g),
-            (30027, 33356, b),
+        for color, digital_join, val in (
+            ("RED", 30025, r),
+            ("GREEN", 30026, g),
+            ("BLUE", 30027, b),
         ):
             if val > 0:
-                analog_val = round(val * 65535 / 100)
-                cmds.append(f"setanalogjoin {analog_join} {analog_val}")
+                cmds.append(f"LEDBAR {color} BRIGHT {val}")
                 cmds.append(f"setdigitaljoin {digital_join} 1")
             else:
                 cmds.append(f"setdigitaljoin {digital_join} 0")
-                cmds.append(f"setanalogjoin {analog_join} 0")
         return await self.run_commands(cmds)
 
     async def enable_lightbar_usb(self) -> bool:
@@ -205,6 +203,40 @@ class CrestronSshClient:
                         return True
                     if "disconnected" in out or "enabled" in out:
                         return False
+                    return None
+            except Exception:  # noqa: BLE001
+                return None
+
+    async def get_model(self) -> str | None:
+        """Query the Crestron panel model (e.g. TSW-760, TSS-760, TSW-1070) via SSH."""
+        if not self.config.host:
+            return None
+        try:
+            asyncssh = await self._get_asyncssh()
+        except ImportError:
+            return None
+
+        connect_kwargs: dict[str, object] = {
+            "host": self.config.host,
+            "port": self.config.port,
+            "username": self.config.username,
+            "known_hosts": None,
+            "login_timeout": 6,
+        }
+        if self.config.private_key.strip():
+            connect_kwargs["client_keys"] = [asyncssh.import_private_key(self.config.private_key)]
+        if self.config.password:
+            connect_kwargs["password"] = self.config.password
+
+        async with self._lock:
+            try:
+                async with asyncssh.connect(**connect_kwargs) as conn:  # type: ignore[arg-type]
+                    for cmd in ("VER", "MODEL"):
+                        res = await asyncio.wait_for(conn.run(cmd, check=False), timeout=5)
+                        out = res.stdout or ""
+                        match = re.search(r"\b(TS[SW]-\d{3,4}(?:-[A-Z0-9]+)?)\b", out, re.IGNORECASE)
+                        if match:
+                            return match.group(1).upper()
                     return None
             except Exception:  # noqa: BLE001
                 return None
