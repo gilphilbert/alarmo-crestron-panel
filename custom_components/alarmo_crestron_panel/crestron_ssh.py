@@ -180,21 +180,22 @@ class CrestronSshClient:
         return await self.run_commands([f"BROWSEROPEN {url}"])
 
     async def set_lightbar_rgb(self, red: int, green: int, blue: int) -> bool:
-        """Set TSW-760-LB / 770-LB USB light bar RGB intensities (0-100)."""
+        """Set TSW-760-LB / 770-LB USB light bar RGB intensities (0-100) via reserved joins."""
         r = max(0, min(100, int(red)))
         g = max(0, min(100, int(green)))
         b = max(0, min(100, int(blue)))
         cmds: list[str] = []
-        for color, digital_join, val in (
-            ("RED", 30025, r),
-            ("GREEN", 30026, g),
-            ("BLUE", 30027, b),
+        for digital_join, analog_join, val in (
+            (30025, 33354, r),
+            (30026, 33355, g),
+            (30027, 33356, b),
         ):
             if val > 0:
-                cmds.append(f"LEDBAR {color} BRIGHT {val}")
+                cmds.append(f"setanalogjoin {analog_join} {val}")
                 cmds.append(f"setdigitaljoin {digital_join} 1")
             else:
                 cmds.append(f"setdigitaljoin {digital_join} 0")
+                cmds.append(f"setanalogjoin {analog_join} 0")
         return await self.run_commands(cmds)
 
     async def enable_lightbar_usb(self) -> bool:

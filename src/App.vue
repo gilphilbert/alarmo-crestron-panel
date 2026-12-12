@@ -7,7 +7,6 @@ import SecurityView from './components/SecurityView.vue';
 import ZonesView from './components/ZonesView.vue';
 import SmartHomeView from './components/SmartHomeView.vue';
 import ActivityView from './components/ActivityView.vue';
-import PinModal from './components/PinModal.vue';
 import OpenSensorsModal from './components/OpenSensorsModal.vue';
 import SystemAlertModal from './components/SystemAlertModal.vue';
 import SimulatorDrawer from './components/SimulatorDrawer.vue';
@@ -136,7 +135,7 @@ const openSensorsPrompt = ref<{
   sensors: [],
 });
 
-const pinModalRef = ref<InstanceType<typeof PinModal> | null>(null);
+const pinClearSeq = ref(0);
 
 watch(
   () => snapshot.value.state,
@@ -146,6 +145,7 @@ watch(
     }
     if ((nextState === 'pending' || nextState === 'triggered') && prevState !== nextState) {
       if (snapshot.value.codeDisarmRequired && !pinModal.value.open) {
+        activeTab.value = 'security';
         showSimulator.value = false;
         openSensorsPrompt.value.open = false;
         pinModal.value = { open: true, action: 'disarm', error: undefined };
@@ -162,13 +162,6 @@ watch(
     void backend.setDialogState?.(isOpen ? 'bypass_prompt' : 'none');
   },
 );
-
-const pinUrgentState = computed<'pending' | 'triggered' | null>(() => {
-  if (snapshot.value.state === 'pending' || snapshot.value.state === 'triggered') {
-    return snapshot.value.state;
-  }
-  return null;
-});
 
 const pinSubtitle = computed(() => {
   const hint = isSimulatorMode ? ' (1234)' : '';
@@ -204,7 +197,7 @@ async function attemptArm(mode: ArmMode, code?: string, forceBypass = false): Pr
 
   if (result.reason === 'invalid_code') {
     pinModal.value.error = result.message || 'Incorrect PIN';
-    pinModalRef.value?.clearCode();
+    pinClearSeq.value += 1;
     return;
   }
 
@@ -252,7 +245,7 @@ async function handlePinSubmit(code: string): Promise<void> {
       pinModal.value.open = false;
     } else {
       pinModal.value.error = res.message || 'Incorrect PIN';
-      pinModalRef.value?.clearCode();
+      pinClearSeq.value += 1;
     }
   } else if (pinModal.value.mode) {
     await attemptArm(pinModal.value.mode, code);
@@ -364,10 +357,19 @@ function acknowledgeSystemAlert(): void {
           v-if="activeTab === 'security'"
           :snapshot="snapshot"
           :compact="isCompact"
+          :pin-open="pinModal.open"
+          :pin-mode="pinModal.action === 'arm' ? pinModal.mode : undefined"
+          :pin-title="pinModal.action === 'disarm' ? 'Disarm System' : 'Arm System'"
+          :pin-subtitle="pinSubtitle"
+          :pin-error="pinModal.error"
+          :pin-clear-seq="pinClearSeq"
+          :show-demo-hint="isSimulatorMode"
           @arm="handleArmClick"
           @disarm="handleDisarmClick"
           @toggle-chime="backend.toggleChime()"
           @open-zones="activeTab = 'zones'"
+          @pin-submit="handlePinSubmit"
+          @pin-cancel="pinModal.open = false"
         />
 
         <ZonesView
@@ -390,21 +392,6 @@ function acknowledgeSystemAlert(): void {
           :compact="isCompact"
         />
       </main>
-
-      <PinModal
-        v-if="pinModal.open"
-        ref="pinModalRef"
-        :title="pinModal.action === 'disarm' ? 'Disarm System' : 'Enter PIN to Arm'"
-        :subtitle="pinSubtitle"
-        :error-message="pinModal.error"
-        :countdown-seconds="snapshot.delaySecondsRemaining"
-        :urgent-state="pinModal.action === 'disarm' ? pinUrgentState : null"
-        :code-format="snapshot.codeFormat"
-        :show-demo-hint="isSimulatorMode"
-        :compact="isCompact"
-        @submit="handlePinSubmit"
-        @cancel="pinModal.open = false"
-      />
 
       <OpenSensorsModal
         v-if="openSensorsPrompt.open"
