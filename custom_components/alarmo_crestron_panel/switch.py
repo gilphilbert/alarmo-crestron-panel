@@ -32,8 +32,9 @@ async def async_setup_entry(
         return
 
     panel_id = entry.data[CONF_PANEL_ID]
-    coordinator = hass.data[DOMAIN]["coordinator"]
-    ssh = coordinator.panels[panel_id]["ssh"]
+    domain_data = hass.data[DOMAIN]
+    panel_info = domain_data.get("panel_clients", {}).get(panel_id) or domain_data["coordinator"].panels[panel_id]
+    ssh = panel_info["ssh"]
     async_add_entities([CrestronScreenSwitch(entry, panel_id, ssh)])
 
 
