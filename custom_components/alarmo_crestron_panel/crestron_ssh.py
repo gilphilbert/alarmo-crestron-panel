@@ -1,4 +1,4 @@
-"""Async SSH controller for Crestron TSW-x60 and TSW-x70 panels."""
+"""Async SSH controller for Crestron TSW-x60, TSW-x70, and TSS panels."""
 
 from __future__ import annotations
 
@@ -6,19 +6,39 @@ import asyncio
 import logging
 import re
 from dataclasses import dataclass
+from typing import Any
 
 _LOGGER = logging.getLogger(__name__)
 
 
-def _import_asyncssh():  # type: ignore[no-untyped-def]
+def _import_asyncssh() -> Any:
     import asyncssh
 
     return asyncssh
 
 
+async def _read_until_prompt(reader: Any, timeout: float = 4.0) -> str:
+    """Read from Crestron interactive Text Console until a '>' prompt or timeout."""
+    buf = ""
+    deadline = asyncio.get_running_loop().time() + timeout
+    while True:
+        rem = deadline - asyncio.get_running_loop().time()
+        if rem <= 0:
+            return buf
+        try:
+            chunk = await asyncio.wait_for(reader.read(4096), timeout=rem)
+        except asyncio.TimeoutError:
+            return buf
+        if not chunk:
+            return buf
+        buf += chunk
+        if buf.rstrip().endswith(">"):
+            return buf
+
+
 @dataclass(slots=True)
 class CrestronSshConfig:
-    """Connection parameters for a Crestron TSW panel."""
+    """Connection parameters for a Crestron touch panel."""
 
     host: str
     port: int = 22
@@ -28,65 +48,94 @@ class CrestronSshConfig:
 
 
 class CrestronSshClient:
-    """Executes Crestron Text Console commands over SSH."""
+    """Executes Crestron Text Console commands over an interactive SSH shell."""
 
     def __init__(self, config: CrestronSshConfig) -> None:
         self.config = config
         self._lock = asyncio.Lock()
-        self._asyncssh: object | None = None
+        self._asyncssh: Any | None = None
         self.last_error: str | None = None
 
-    async def _get_asyncssh(self):  # type: ignore[no-untyped-def]
+    async def _get_asyncssh(self) -> Any:
         if self._asyncssh is None:
             self._asyncssh = await asyncio.to_thread(_import_asyncssh)
         return self._asyncssh
 
-    async def run_commands(self, commands: list[str]) -> bool:
-        """Run one or more Crestron console commands over SSH."""
-        if not self.config.host:
-            return False
-
-        try:
-            asyncssh = await self._get_asyncssh()
-        except ImportError:
-            _LOGGER.warning("asyncssh is not installed; skipping SSH command")
-            return False
-
-        connect_kwargs: dict[str, object] = {
+    def _build_connect_kwargs(self, asyncssh: Any, login_timeout: float = 8.0) -> dict[str, Any]:
+        connect_kwargs: dict[str, Any] = {
             "host": self.config.host,
             "port": self.config.port,
             "username": self.config.username,
             "known_hosts": None,
-            "login_timeout": 8,
+            "login_timeout": login_timeout,
         }
         if self.config.private_key.strip():
             connect_kwargs["client_keys"] = [asyncssh.import_private_key(self.config.private_key)]
         if self.config.password:
             connect_kwargs["password"] = self.config.password
+        return connect_kwargs
+
+    async def _exec_console(
+        self, commands: list[str], login_timeout: float = 8.0, cmd_timeout: float = 4.0
+    ) -> list[tuple[str, str]] | None:
+        """Run commands in Crestron's interactive Text Console PTY shell."""
+        if not self.config.host:
+            return None
+
+        try:
+            asyncssh = await self._get_asyncssh()
+        except ImportError as err:
+            self.last_error = f"asyncssh is not installed: {err}"
+            _LOGGER.warning("asyncssh is not installed; skipping SSH command")
+            return None
+
+        connect_kwargs = self._build_connect_kwargs(asyncssh, login_timeout=login_timeout)
+        results: list[tuple[str, str]] = []
 
         async with self._lock:
             try:
-                async with asyncssh.connect(**connect_kwargs) as conn:  # type: ignore[arg-type]
-                    for cmd in commands:
-                        res = await asyncio.wait_for(conn.run(cmd, check=False), timeout=6)
-                        if res.exit_status not in (0, None) or (res.stderr or "").strip():
-                            _LOGGER.warning(
-                                "Crestron SSH command %r on %s returned exit=%s stdout=%r stderr=%r",
-                                cmd,
-                                self.config.host,
-                                res.exit_status,
-                                (res.stdout or "").strip(),
-                                (res.stderr or "").strip(),
-                            )
-                return True
+                async with asyncssh.connect(**connect_kwargs) as conn:
+                    async with conn.create_process(
+                        term_type="vt100",
+                        encoding="utf-8",
+                        errors="ignore",
+                    ) as proc:
+                        # Consume initial banner / prompt (e.g. "TSS-7 Control Console\nTSS-7>")
+                        await _read_until_prompt(proc.stdout, timeout=3.0)
+                        for cmd in commands:
+                            proc.stdin.write(f"{cmd}\r\n")
+                            await proc.stdin.drain()
+                            out = await _read_until_prompt(proc.stdout, timeout=cmd_timeout)
+                            results.append((cmd, out))
+                        try:
+                            proc.stdin.write("bye\r\n")
+                            await proc.stdin.drain()
+                        except Exception:  # noqa: BLE001
+                            pass
+                return results
             except Exception as err:  # noqa: BLE001
+                self.last_error = f"{type(err).__name__}: {err}"
                 _LOGGER.warning(
-                    "Crestron SSH command failed on %s: %s: %s",
+                    "Crestron SSH command failed on %s: %s",
                     self.config.host,
-                    type(err).__name__,
-                    err,
+                    self.last_error,
                 )
-                return False
+                return None
+
+    async def run_commands(self, commands: list[str]) -> bool:
+        """Run one or more Crestron console commands over SSH."""
+        results = await self._exec_console(commands)
+        if results is None:
+            return False
+        for cmd, out in results:
+            if "error" in out.lower() or "invalid" in out.lower():
+                _LOGGER.warning(
+                    "Crestron SSH command %r on %s output: %r",
+                    cmd,
+                    self.config.host,
+                    out.strip(),
+                )
+        return True
 
     async def set_brightness(self, percent: int) -> bool:
         """Set panel LCD brightness (1-100) with auto-brightness disabled."""
@@ -127,119 +176,45 @@ class CrestronSshClient:
 
     async def enable_lightbar_usb(self) -> bool:
         """Ensure PoE+ and USB power are enabled; reboot once if PoE+ was off."""
-        if not self.config.host:
+        res = await self._exec_console(["poeplus"])
+        if res is None:
             return False
-        try:
-            asyncssh = await self._get_asyncssh()
-        except ImportError:
-            return False
-
-        connect_kwargs: dict[str, object] = {
-            "host": self.config.host,
-            "port": self.config.port,
-            "username": self.config.username,
-            "known_hosts": None,
-            "login_timeout": 8,
-        }
-        if self.config.private_key.strip():
-            connect_kwargs["client_keys"] = [asyncssh.import_private_key(self.config.private_key)]
-        if self.config.password:
-            connect_kwargs["password"] = self.config.password
-
-        async with self._lock:
-            try:
-                async with asyncssh.connect(**connect_kwargs) as conn:  # type: ignore[arg-type]
-                    poe_res = await asyncio.wait_for(conn.run("poeplus", check=False), timeout=6)
-                    poe_out = (poe_res.stdout or "").lower()
-                    poe_is_off = bool(
-                        re.search(r"\b(off|disabled)\b", poe_out)
-                        and not re.search(r"\b(on|enabled)\b", poe_out)
-                    )
-                    await asyncio.wait_for(conn.run("poeplus on", check=False), timeout=6)
-                    await asyncio.wait_for(conn.run("usbpower on", check=False), timeout=6)
-                    if poe_is_off:
-                        _LOGGER.info(
-                            "PoE+ was disabled on %s; enabled PoE+ and rebooting panel to apply USB lightbar power",
-                            self.config.host,
-                        )
-                        await asyncio.wait_for(conn.run("reboot", check=False), timeout=6)
-                return True
-            except Exception as err:  # noqa: BLE001
-                _LOGGER.warning(
-                    "Failed to enable lightbar USB power on %s: %s: %s",
-                    self.config.host,
-                    type(err).__name__,
-                    err,
-                )
-                return False
+        poe_out = res[0][1].lower() if res else ""
+        poe_is_off = bool(
+            re.search(r"\b(off|disabled)\b", poe_out)
+            and not re.search(r"\b(on|enabled)\b", poe_out)
+        )
+        cmds = ["poeplus on", "usbpower on"]
+        if poe_is_off:
+            _LOGGER.info(
+                "PoE+ was disabled on %s; enabled PoE+ and rebooting panel to apply USB lightbar power",
+                self.config.host,
+            )
+            cmds.append("reboot")
+        return await self.run_commands(cmds)
 
     async def get_wifi_status(self) -> bool | None:
         """Return True if panel Wi-Fi is connected, False if enabled/disconnected, None if wired."""
-        if not self.config.host:
+        res = await self._exec_console(["WIFISTATUS"], login_timeout=6.0, cmd_timeout=3.0)
+        if not res:
             return None
-        try:
-            asyncssh = await self._get_asyncssh()
-        except ImportError:
-            return None
-
-        connect_kwargs: dict[str, object] = {
-            "host": self.config.host,
-            "port": self.config.port,
-            "username": self.config.username,
-            "known_hosts": None,
-            "login_timeout": 6,
-        }
-        if self.config.private_key.strip():
-            connect_kwargs["client_keys"] = [asyncssh.import_private_key(self.config.private_key)]
-        if self.config.password:
-            connect_kwargs["password"] = self.config.password
-
-        async with self._lock:
-            try:
-                async with asyncssh.connect(**connect_kwargs) as conn:  # type: ignore[arg-type]
-                    res = await asyncio.wait_for(conn.run("WIFISTATUS", check=False), timeout=5)
-                    out = (res.stdout or "").lower()
-                    if "connected" in out and "disconnected" not in out:
-                        return True
-                    if "disconnected" in out or "enabled" in out:
-                        return False
-                    return None
-            except Exception:  # noqa: BLE001
-                return None
+        out = res[0][1].lower()
+        if "connected" in out and "disconnected" not in out:
+            return True
+        if "disconnected" in out or "enabled" in out:
+            return False
+        return None
 
     async def get_model(self) -> str | None:
         """Query the Crestron panel model (e.g. TSW-760, TSS-760, TSW-1070) via SSH."""
-        if not self.config.host:
+        res = await self._exec_console(["VER", "MODEL"], login_timeout=6.0, cmd_timeout=3.0)
+        if not res:
             return None
-        try:
-            asyncssh = await self._get_asyncssh()
-        except ImportError:
-            return None
-
-        connect_kwargs: dict[str, object] = {
-            "host": self.config.host,
-            "port": self.config.port,
-            "username": self.config.username,
-            "known_hosts": None,
-            "login_timeout": 6,
-        }
-        if self.config.private_key.strip():
-            connect_kwargs["client_keys"] = [asyncssh.import_private_key(self.config.private_key)]
-        if self.config.password:
-            connect_kwargs["password"] = self.config.password
-
-        async with self._lock:
-            try:
-                async with asyncssh.connect(**connect_kwargs) as conn:  # type: ignore[arg-type]
-                    for cmd in ("VER", "MODEL"):
-                        res = await asyncio.wait_for(conn.run(cmd, check=False), timeout=5)
-                        out = res.stdout or ""
-                        match = re.search(r"\b(TS[SW]-\d{3,4}(?:-[A-Z0-9]+)?)\b", out, re.IGNORECASE)
-                        if match:
-                            return match.group(1).upper()
-                    return None
-            except Exception:  # noqa: BLE001
-                return None
+        for _cmd, out in res:
+            match = re.search(r"\b(TS[SW]-\d{1,4}(?:-[A-Z0-9]+)?)\b", out, re.IGNORECASE)
+            if match:
+                return match.group(1).upper()
+        return None
 
     async def provision_user_project(self, zip_bytes: bytes) -> bool:
         """Upload a minimal UserProject redirect archive via SFTP and load it."""
@@ -256,17 +231,7 @@ class CrestronSshClient:
             _LOGGER.warning("Cannot provision Crestron panel: %s", self.last_error)
             return False
 
-        connect_kwargs: dict[str, object] = {
-            "host": self.config.host,
-            "port": self.config.port,
-            "username": self.config.username,
-            "known_hosts": None,
-            "login_timeout": 8,
-        }
-        if self.config.private_key.strip():
-            connect_kwargs["client_keys"] = [asyncssh.import_private_key(self.config.private_key)]
-        if self.config.password:
-            connect_kwargs["password"] = self.config.password
+        connect_kwargs = self._build_connect_kwargs(asyncssh, login_timeout=8.0)
 
         async with self._lock:
             try:
@@ -276,26 +241,36 @@ class CrestronSshClient:
                     self.config.port,
                     len(zip_bytes),
                 )
-                async with asyncssh.connect(**connect_kwargs) as conn:  # type: ignore[arg-type]
+                async with asyncssh.connect(**connect_kwargs) as conn:
                     async with conn.start_sftp_client() as sftp:
                         async with sftp.open("/display/alarmo_panel.ch5z", "wb") as remote_file:
                             await remote_file.write(zip_bytes)
-                    for cmd in (
-                        "APPMODE DISABLE",
-                        "BROWSERCACHE OFF",
-                        "PROJECTLOAD",
-                    ):
-                        res = await asyncio.wait_for(conn.run(cmd, check=False), timeout=10)
-                        out = (res.stdout or "").strip()
-                        err_out = (res.stderr or "").strip()
-                        _LOGGER.info(
-                            "Crestron %s -> %s (exit=%s, stdout=%r, stderr=%r)",
-                            self.config.host,
-                            cmd,
-                            res.exit_status,
-                            out,
-                            err_out,
-                        )
+
+                    async with conn.create_process(
+                        term_type="vt100",
+                        encoding="utf-8",
+                        errors="ignore",
+                    ) as proc:
+                        await _read_until_prompt(proc.stdout, timeout=3.0)
+                        for cmd in (
+                            "APPMODE DISABLE",
+                            "BROWSERCACHE OFF",
+                            "PROJECTLOAD",
+                        ):
+                            proc.stdin.write(f"{cmd}\r\n")
+                            await proc.stdin.drain()
+                            out = await _read_until_prompt(proc.stdout, timeout=8.0)
+                            _LOGGER.info(
+                                "Crestron %s -> %s: %r",
+                                self.config.host,
+                                cmd,
+                                out.strip(),
+                            )
+                        try:
+                            proc.stdin.write("bye\r\n")
+                            await proc.stdin.drain()
+                        except Exception:  # noqa: BLE001
+                            pass
                 return True
             except Exception as err:  # noqa: BLE001
                 self.last_error = f"{type(err).__name__}: {err}"
