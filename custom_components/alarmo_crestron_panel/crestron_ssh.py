@@ -93,34 +93,57 @@ class CrestronSshClient:
         results: list[tuple[str, str]] = []
 
         async with self._lock:
-            try:
-                async with asyncssh.connect(**connect_kwargs) as conn:
-                    async with conn.create_process(
-                        term_type="vt100",
-                        encoding="utf-8",
-                        errors="ignore",
-                    ) as proc:
-                        # Consume initial banner / prompt (e.g. "TSS-7 Control Console\nTSS-7>")
-                        await _read_until_prompt(proc.stdout, timeout=3.0)
-                        for cmd in commands:
-                            proc.stdin.write(f"{cmd}\r\n")
-                            await proc.stdin.drain()
-                            out = await _read_until_prompt(proc.stdout, timeout=cmd_timeout)
-                            results.append((cmd, out))
-                        try:
-                            proc.stdin.write("bye\r\n")
-                            await proc.stdin.drain()
-                        except Exception:  # noqa: BLE001
-                            pass
-                return results
-            except Exception as err:  # noqa: BLE001
-                self.last_error = f"{type(err).__name__}: {err}"
-                _LOGGER.warning(
-                    "Crestron SSH command failed on %s: %s",
-                    self.config.host,
-                    self.last_error,
-                )
-                return None
+            for attempt in range(2):
+                try:
+                    results.clear()
+                    async with asyncssh.connect(**connect_kwargs) as conn:
+                        async with conn.create_process(
+                            term_type="vt100",
+                            encoding="utf-8",
+                            errors="ignore",
+                        ) as proc:
+                            # Consume initial banner / prompt (e.g. "TSS-7 Control Console\nTSS-7>")
+                            await _read_until_prompt(proc.stdout, timeout=3.0)
+                            for cmd in commands:
+                                proc.stdin.write(f"{cmd}\r\n")
+                                await proc.stdin.drain()
+                                out = await _read_until_prompt(proc.stdout, timeout=cmd_timeout)
+                                results.append((cmd, out))
+                            try:
+                                proc.stdin.write("bye\r\n")
+                                await proc.stdin.drain()
+                            except Exception:  # noqa: BLE001
+                                pass
+                    # Brief pause so Crestron's embedded SSH daemon finishes closing the slot
+                    await asyncio.sleep(0.15)
+                    return results
+                except ConnectionRefusedError as err:
+                    if attempt == 0:
+                        _LOGGER.debug(
+                            "SSH connection refused on %s:%s, retrying in 1s",
+                            self.config.host,
+                            self.config.port,
+                        )
+                        await asyncio.sleep(1.0)
+                        continue
+                    self.last_error = f"{type(err).__name__}: {err}"
+                    _LOGGER.warning(
+                        "Crestron SSH command failed on %s:%s: %s",
+                        self.config.host,
+                        self.config.port,
+                        self.last_error,
+                    )
+                    return None
+                except Exception as err:  # noqa: BLE001
+                    self.last_error = f"{type(err).__name__}: {err}"
+                    _LOGGER.warning(
+                        "Crestron SSH command failed on %s:%s: %s",
+                        self.config.host,
+                        self.config.port,
+                        self.last_error,
+                    )
+                    return None
+        return None
 
     async def run_commands(self, commands: list[str]) -> bool:
         """Run one or more Crestron console commands over SSH."""
@@ -215,6 +238,43 @@ class CrestronSshClient:
             if match:
                 return match.group(1).upper()
         return None
+
+    async def init_panel_session(self, init_lightbar: bool) -> tuple[bool | None, str | None]:
+        """Run startup Wi-Fi, model, and optional PoE+/USB lightbar checks in one SSH session."""
+        cmds = ["WIFISTATUS", "VER"]
+        if init_lightbar:
+            cmds.append("poeplus")
+        res = await self._exec_console(cmds, login_timeout=8.0, cmd_timeout=3.0)
+        if not res:
+            return None, None
+
+        wifi_out = res[0][1].lower() if len(res) > 0 else ""
+        wifi_status: bool | None = None
+        if "connected" in wifi_out and "disconnected" not in wifi_out:
+            wifi_status = True
+        elif "disconnected" in wifi_out or "enabled" in wifi_out:
+            wifi_status = False
+
+        ver_out = res[1][1] if len(res) > 1 else ""
+        match = re.search(r"\b(TS[SW]-\d{1,4}(?:-[A-Z0-9]+)?)\b", ver_out, re.IGNORECASE)
+        model = match.group(1).upper() if match else None
+
+        if init_lightbar and len(res) > 2:
+            poe_out = res[2][1].lower()
+            poe_is_off = bool(
+                re.search(r"\b(off|disabled)\b", poe_out)
+                and not re.search(r"\b(on|enabled)\b", poe_out)
+            )
+            followup = ["poeplus on", "usbpower on"]
+            if poe_is_off:
+                _LOGGER.info(
+                    "PoE+ was disabled on %s; enabled PoE+ and rebooting panel to apply USB lightbar power",
+                    self.config.host,
+                )
+                followup.append("reboot")
+            await self.run_commands(followup)
+
+        return wifi_status, model
 
     async def provision_user_project(self, zip_bytes: bytes) -> bool:
         """Upload a minimal UserProject redirect archive via SFTP and load it."""
