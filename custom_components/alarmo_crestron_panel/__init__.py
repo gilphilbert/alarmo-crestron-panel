@@ -57,14 +57,17 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
                     ]
                 )
             hass.http.register_view(AlarmoPanelIndexView(frontend_dir / "index.html"))
-            hass.http.register_view(AlarmoPanelWsView(coordinator))
+            hass.http.register_view(AlarmoPanelWsView(hass))
             hass.http.register_view(AlarmoPanelHealthView())
-            hass.http.register_view(AlarmoPanelBootstrapView(coordinator))
+            hass.http.register_view(AlarmoPanelBootstrapView(hass))
             domain_data["http_registered"] = True
 
-        # Register any panel entries that loaded before the hub
+        # Register any panel entries that loaded before the hub or survived a hub reload
+        for panel_id, info in list(domain_data.get("panel_clients", {}).items()):
+            coordinator.register_panel(panel_id, info["entry"], info["ssh"])
         for panel_id, pending in list(domain_data.get("pending_panels", {}).items()):
             coordinator.register_panel(panel_id, pending["entry"], pending["ssh"])
+            domain_data.setdefault("panel_clients", {})[panel_id] = pending
             domain_data["pending_panels"].pop(panel_id, None)
 
         entry.async_on_unload(entry.add_update_listener(_async_reload_entry))
@@ -83,14 +86,13 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
             )
         )
 
+        panel_info = {"entry": entry, "ssh": ssh_client}
+        domain_data.setdefault("panel_clients", {})[panel_id] = panel_info
         coordinator: AlarmoPanelCoordinator | None = domain_data.get("coordinator")
         if coordinator:
             coordinator.register_panel(panel_id, entry, ssh_client)
         else:
-            domain_data.setdefault("pending_panels", {})[panel_id] = {
-                "entry": entry,
-                "ssh": ssh_client,
-            }
+            domain_data.setdefault("pending_panels", {})[panel_id] = panel_info
 
         await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
         entry.async_on_unload(entry.add_update_listener(_async_reload_entry))
@@ -113,6 +115,8 @@ async def async_unload_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     if entry_type == ENTRY_TYPE_PANEL:
         unload_ok = await hass.config_entries.async_unload_platforms(entry, PLATFORMS)
         panel_id = entry.data.get(CONF_PANEL_ID)
+        domain_data.get("panel_clients", {}).pop(panel_id, None)
+        domain_data.get("pending_panels", {}).pop(panel_id, None)
         coordinator = domain_data.get("coordinator")
         if coordinator and panel_id:
             coordinator.unregister_panel(panel_id)
