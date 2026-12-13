@@ -14,6 +14,16 @@ const emit = defineEmits<{
 
 const now = ref(new Date());
 let timer: number | null = null;
+let wakeTimer: number | null = null;
+
+function scheduleWake(): void {
+  if (wakeTimer !== null) return;
+  // Delay unmount slightly past pointerup/click so the tap never falls through to underlying cards
+  wakeTimer = window.setTimeout(() => {
+    wakeTimer = null;
+    emit('wake');
+  }, 150);
+}
 
 onMounted(() => {
   timer = window.setInterval(() => {
@@ -24,6 +34,9 @@ onMounted(() => {
 onUnmounted(() => {
   if (timer !== null) {
     window.clearInterval(timer);
+  }
+  if (wakeTimer !== null) {
+    window.clearTimeout(wakeTimer);
   }
 });
 
@@ -74,7 +87,11 @@ const stateLabel = computed(() => {
     role="button"
     tabindex="0"
     aria-label="Wake screen"
-    @pointerdown.prevent="emit('wake')"
+    @pointerdown.stop.prevent
+    @touchstart.stop.prevent
+    @pointerup.stop.prevent="scheduleWake"
+    @touchend.stop.prevent="scheduleWake"
+    @click.stop.prevent="scheduleWake"
     @keydown.enter.space.prevent="emit('wake')"
   >
     <div class="dd-clock">{{ timeText }}</div>
