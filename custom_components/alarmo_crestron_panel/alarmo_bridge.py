@@ -251,37 +251,29 @@ class AlarmoPanelCoordinator:
         self.websockets.setdefault(panel_id, set())
         cfg = {**entry.data, **entry.options}
         if cfg.get(CONF_SSH_ENABLED):
-            self.hass.async_create_task(self._async_refresh_wifi(panel_id))
-            self.hass.async_create_task(self._async_refresh_model(panel_id))
-        if cfg.get(CONF_SSH_ENABLED) and cfg.get(CONF_HAS_LIGHTBAR):
-            self.hass.async_create_task(self._async_init_lightbar(panel_id))
+            self.hass.async_create_task(
+                self._async_init_panel(panel_id, bool(cfg.get(CONF_HAS_LIGHTBAR)))
+            )
         else:
             self.hass.async_create_task(self._async_sync_lightbar(panel_id))
 
-    async def _async_refresh_wifi(self, panel_id: str) -> None:
-        info = self.panels.get(panel_id)
-        if not info:
-            return
-        ssh = info.get("ssh")
-        if ssh:
-            self._panel_wifi[panel_id] = await ssh.get_wifi_status()
-            await self.async_broadcast_snapshots()
-
-    async def _async_refresh_model(self, panel_id: str) -> None:
+    async def _async_init_panel(self, panel_id: str, init_lightbar: bool) -> None:
         info = self.panels.get(panel_id)
         if not info:
             return
         entry: ConfigEntry = info["entry"]
         ssh = info.get("ssh")
-        if not ssh:
-            return
-        model = await ssh.get_model()
-        if model and entry.data.get(CONF_PANEL_MODEL) != model:
-            _LOGGER.info("Detected Crestron panel model %s for %s", model, panel_id)
-            self.hass.config_entries.async_update_entry(
-                entry,
-                data={**entry.data, CONF_PANEL_MODEL: model},
-            )
+        if ssh:
+            wifi_status, model = await ssh.init_panel_session(init_lightbar)
+            self._panel_wifi[panel_id] = wifi_status
+            if model and entry.data.get(CONF_PANEL_MODEL) != model:
+                _LOGGER.info("Detected Crestron panel model %s for %s", model, panel_id)
+                self.hass.config_entries.async_update_entry(
+                    entry,
+                    data={**entry.data, CONF_PANEL_MODEL: model},
+                )
+            await self.async_broadcast_snapshots()
+        await self._async_sync_lightbar(panel_id)
 
     async def _async_init_lightbar(self, panel_id: str) -> None:
         info = self.panels.get(panel_id)
