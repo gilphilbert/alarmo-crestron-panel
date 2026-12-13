@@ -45,8 +45,9 @@ async def async_setup_entry(
             ent_reg.async_remove(stale_eid)
         return
 
-    coordinator = hass.data[DOMAIN]["coordinator"]
-    ssh = coordinator.panels[panel_id]["ssh"]
+    domain_data = hass.data[DOMAIN]
+    panel_info = domain_data.get("panel_clients", {}).get(panel_id) or domain_data["coordinator"].panels[panel_id]
+    ssh = panel_info["ssh"]
     async_add_entities([CrestronProvisionButton(hass, entry, panel_id, ssh)])
 
 

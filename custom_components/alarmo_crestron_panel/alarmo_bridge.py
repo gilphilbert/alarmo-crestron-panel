@@ -171,6 +171,7 @@ class AlarmoPanelCoordinator:
         self.panels: dict[str, dict[str, Any]] = {}
         self.websockets: dict[str, set[web.WebSocketResponse]] = {}
         self._unsub_listeners: list[Any] = []
+        self._unsub_ha_started: Any | None = None
         self._alarmo_storage_sensors: dict[str, dict[str, Any]] = {}
         self._battery_map: dict[str, str] = {}
         self._tamper_map: dict[str, str] = {}
@@ -214,14 +215,13 @@ class AlarmoPanelCoordinator:
         self._register_listeners()
 
         if self.hass.state != CoreState.running:
-            self._unsub_listeners.append(
-                self.hass.bus.async_listen_once(
-                    EVENT_HOMEASSISTANT_STARTED, self._on_ha_started
-                )
+            self._unsub_ha_started = self.hass.bus.async_listen_once(
+                EVENT_HOMEASSISTANT_STARTED, self._on_ha_started
             )
 
     async def _on_ha_started(self, _event: Event) -> None:
         """Re-discover Alarmo sensors once all integrations have finished loading."""
+        self._unsub_ha_started = None
         await self._async_load_alarmo_storage()
         self._rebuild_device_maps()
         self._register_listeners()
@@ -229,6 +229,9 @@ class AlarmoPanelCoordinator:
 
     async def async_stop(self) -> None:
         """Tear down listeners and open WebSockets."""
+        if self._unsub_ha_started is not None:
+            self._unsub_ha_started()
+            self._unsub_ha_started = None
         for unsub in self._unsub_listeners:
             unsub()
         self._unsub_listeners.clear()
@@ -884,6 +887,13 @@ class AlarmoPanelCoordinator:
             old_task.cancel()
 
         max_bright = int(cfg.get(CONF_LIGHTBAR_BRIGHTNESS, DEFAULT_LIGHTBAR_BRIGHTNESS))
+        _LOGGER.info(
+            "Syncing lightbar on %s (%s): pattern=%s brightness=%s",
+            panel_id,
+            ssh.config.host,
+            pattern,
+            max_bright,
+        )
         self._lightbar_tasks[panel_id] = self.hass.async_create_task(
             self._run_lightbar_pattern(ssh, pattern, max_bright)
         )
