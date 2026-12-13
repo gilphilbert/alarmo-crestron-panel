@@ -84,10 +84,10 @@ const navItems: Array<{ id: NavTab; label: string }> = [
         @click="emit('select', item.id)"
       >
         <div class="icon-wrap">
-          <Shield v-if="item.id === 'security'" :size="compact ? 19 : 22" />
-          <LayoutGrid v-else-if="item.id === 'zones'" :size="compact ? 19 : 22" />
-          <Home v-else-if="item.id === 'smart_home'" :size="compact ? 19 : 22" />
-          <History v-else :size="compact ? 19 : 22" />
+          <Shield v-if="item.id === 'security'" :size="compact ? 23 : 28" />
+          <LayoutGrid v-else-if="item.id === 'zones'" :size="compact ? 23 : 28" />
+          <Home v-else-if="item.id === 'smart_home'" :size="compact ? 23 : 28" />
+          <History v-else :size="compact ? 23 : 28" />
           <span v-if="item.id === 'zones' && zoneIssueCount > 0" class="badge">
             {{ zoneIssueCount }}
           </span>
@@ -109,7 +109,7 @@ const navItems: Array<{ id: NavTab; label: string }> = [
       @contextmenu.prevent
     >
       <span class="panic-fill" :style="{ height: `${holdProgress * 100}%` }" />
-      <Siren :size="compact ? 20 : 22" class="panic-content" />
+      <Siren :size="compact ? 22 : 26" class="panic-content" />
       <span class="panic-content">{{ isHolding ? 'Hold...' : 'Panic' }}</span>
     </button>
   </aside>
@@ -117,46 +117,46 @@ const navItems: Array<{ id: NavTab; label: string }> = [
 
 <style scoped>
 .rail {
-  width: 92px;
+  width: 104px;
   background: var(--bg-rail);
   border-right: 1px solid var(--border-subtle);
   display: flex;
   flex-direction: column;
   align-items: center;
-  padding: 18px 10px 20px;
-  gap: 18px;
+  padding: 16px 10px 18px;
+  gap: 14px;
   flex-shrink: 0;
 }
 
 .rail.compact {
-  width: 72px;
+  width: 80px;
   padding: 10px 6px 12px;
   gap: 8px;
 }
 
 .brand {
-  width: 44px;
-  height: 44px;
+  width: 48px;
+  height: 48px;
   display: flex;
   align-items: center;
   justify-content: center;
-  margin-bottom: 4px;
+  margin-bottom: 2px;
 }
 
 .compact .brand {
-  width: 34px;
-  height: 34px;
+  width: 36px;
+  height: 36px;
   margin-bottom: 0;
 }
 
 .brand-svg {
-  width: 32px;
-  height: 32px;
+  width: 38px;
+  height: 38px;
 }
 
 .compact .brand-svg {
-  width: 24px;
-  height: 24px;
+  width: 28px;
+  height: 28px;
 }
 
 .nav-list {
@@ -224,14 +224,14 @@ const navItems: Array<{ id: NavTab; label: string }> = [
 }
 
 .nav-label {
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 500;
   line-height: 1.15;
   text-align: center;
 }
 
 .compact .nav-label {
-  font-size: 10px;
+  font-size: 11px;
 }
 
 .panic-btn {

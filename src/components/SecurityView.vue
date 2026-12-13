@@ -203,8 +203,9 @@ const isTwoMode = computed(() => visibleModes.value.length <= 2);
             :stroke-dasharray="circumference"
             :stroke-dashoffset="dashOffset"
           />
-          <circle cx="120" cy="120" r="62" class="ring-inner" />
         </svg>
+
+        <div class="ring-inner-disc" />
 
         <div class="ring-center">
           <span v-if="isCountingDown" class="countdown-num">
@@ -380,19 +381,24 @@ const isTwoMode = computed(() => visibleModes.value.length <= 2);
   transition: stroke-dashoffset 0.35s linear, stroke 0.25s ease;
 }
 
-.ring-inner {
-  transition: fill 0.25s ease, stroke 0.25s ease;
-  stroke-width: 1.5;
+.ring-inner-disc {
+  position: absolute;
+  width: 52%;
+  height: 52%;
+  border-radius: 50%;
+  border: 1.5px solid transparent;
+  transition: background-color 0.25s ease, border-color 0.25s ease, box-shadow 0.25s ease;
+  pointer-events: none;
 }
 
 .tone-emerald .ring-arc {
   stroke: var(--accent-emerald);
-  filter: drop-shadow(0 0 12px rgba(16, 217, 129, 0.38));
 }
 
-.tone-emerald .ring-inner {
-  fill: rgba(16, 217, 129, 0.08);
-  stroke: rgba(16, 217, 129, 0.22);
+.tone-emerald .ring-inner-disc {
+  background: rgba(16, 217, 129, 0.1);
+  border-color: rgba(16, 217, 129, 0.24);
+  box-shadow: 0 0 28px rgba(16, 217, 129, 0.18);
 }
 
 .tone-emerald .ring-icon {
@@ -401,12 +407,12 @@ const isTwoMode = computed(() => visibleModes.value.length <= 2);
 
 .tone-amber .ring-arc {
   stroke: var(--accent-amber);
-  filter: drop-shadow(0 0 12px rgba(245, 158, 11, 0.4));
 }
 
-.tone-amber .ring-inner {
-  fill: rgba(245, 158, 11, 0.09);
-  stroke: rgba(245, 158, 11, 0.25);
+.tone-amber .ring-inner-disc {
+  background: rgba(245, 158, 11, 0.11);
+  border-color: rgba(245, 158, 11, 0.28);
+  box-shadow: 0 0 28px rgba(245, 158, 11, 0.2);
 }
 
 .tone-amber .ring-icon,
@@ -416,12 +422,12 @@ const isTwoMode = computed(() => visibleModes.value.length <= 2);
 
 .tone-red .ring-arc {
   stroke: var(--ha-red);
-  filter: drop-shadow(0 0 14px rgba(var(--ha-red-rgb), 0.45));
 }
 
-.tone-red .ring-inner {
-  fill: rgba(var(--ha-red-rgb), 0.1);
-  stroke: rgba(var(--ha-red-rgb), 0.28);
+.tone-red .ring-inner-disc {
+  background: rgba(var(--ha-red-rgb), 0.12);
+  border-color: rgba(var(--ha-red-rgb), 0.3);
+  box-shadow: 0 0 32px rgba(var(--ha-red-rgb), 0.24);
 }
 
 .tone-red .ring-icon,

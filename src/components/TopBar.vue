@@ -2,6 +2,7 @@
 import { computed, onMounted, onUnmounted, ref } from 'vue';
 import { Bell, Wifi, WifiOff, Unplug, Menu } from 'lucide-vue-next';
 import type { ZoneSensor } from '../types/alarmo';
+import { formatHaClock } from '../utils/haClock';
 
 const props = defineProps<{
   connected: boolean;
@@ -16,13 +17,13 @@ const emit = defineEmits<{
   (e: 'open-simulator'): void;
 }>();
 
-const now = ref(new Date());
+const nowMs = ref(Date.now());
 const showAlertsPopover = ref(false);
 let clockTimer: number | null = null;
 
 onMounted(() => {
   clockTimer = window.setInterval(() => {
-    now.value = new Date();
+    nowMs.value = Date.now();
   }, 1000);
 });
 
@@ -32,23 +33,12 @@ onUnmounted(() => {
   }
 });
 
-const dateText = computed(() =>
-  now.value.toLocaleDateString('en-US', {
-    weekday: 'long',
-    month: 'long',
-    day: 'numeric',
-  }),
-);
-
-const timeParts = computed(() => {
-  const formatted = now.value.toLocaleTimeString('en-US', {
-    hour: 'numeric',
-    minute: '2-digit',
-    hour12: true,
-  });
-  const [time, period] = formatted.split(' ');
-  return { time, period };
-});
+const clockFormatted = computed(() => formatHaClock(nowMs.value));
+const dateText = computed(() => clockFormatted.value.dateLong);
+const timeParts = computed(() => ({
+  time: clockFormatted.value.time,
+  period: clockFormatted.value.period,
+}));
 
 const veryLowBatterySensors = computed(() =>
   props.sensors.filter((s) => s.batteryLevel !== null && s.batteryLevel < 10),

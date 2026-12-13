@@ -8,6 +8,7 @@ import hashlib
 import io
 import json
 import logging
+import time
 import zipfile
 from pathlib import Path
 from typing import Any
@@ -23,7 +24,9 @@ from homeassistant.helpers import (
     device_registry as dr,
     entity_registry as er,
 )
+from homeassistant.helpers.device_registry import DeviceInfo
 from homeassistant.helpers.event import async_track_state_change_event
+from homeassistant.util import dt as dt_util
 
 from .const import (
     CONF_ALARM_ENTITY,
@@ -47,6 +50,8 @@ from .const import (
     CONF_OVERRIDE_BRIGHTNESS,
     CONF_PANEL_HOST,
     CONF_PANEL_ID,
+    CONF_PANEL_MODEL,
+    CONF_PANEL_NAME,
     CONF_PANEL_THEME,
     CONF_PANEL_TOKEN,
     CONF_SHOW_PANIC,
@@ -101,6 +106,22 @@ FEATURE_ARM_AWAY = 2
 FEATURE_ARM_NIGHT = 4
 FEATURE_ARM_CUSTOM_BYPASS = 16
 FEATURE_ARM_VACATION = 32
+
+
+def build_panel_device_info(entry: ConfigEntry) -> DeviceInfo:
+    """Build Home Assistant DeviceInfo for a Crestron panel entry."""
+    panel_id = entry.data[CONF_PANEL_ID]
+    model = entry.data.get(CONF_PANEL_MODEL) or (
+        "Crestron Touch Screen"
+        if entry.data.get("ssh_enabled", True)
+        else "Web / Tablet Panel"
+    )
+    return DeviceInfo(
+        identifiers={(DOMAIN, panel_id)},
+        name=f"{entry.data.get(CONF_PANEL_NAME, panel_id)} Panel",
+        manufacturer="Crestron",
+        model=model,
+    )
 
 
 def _parse_hhmm(value: str, fallback: dt.time) -> dt.time:
@@ -161,6 +182,9 @@ class AlarmoPanelCoordinator:
         self._panel_wifi: dict[str, bool | None] = {}
         self._lightbar_tasks: dict[str, asyncio.Task[Any]] = {}
         self._lightbar_patterns: dict[str, str] = {}
+        self._delay_end_monotonic: float | None = None
+        self._delay_total_sec: int = 0
+        self._delay_state: str | None = None
         self.skip_next_reload: set[str] = set()
         self._frontend_version = "dev"
 
@@ -225,6 +249,7 @@ class AlarmoPanelCoordinator:
         cfg = {**entry.data, **entry.options}
         if cfg.get(CONF_SSH_ENABLED):
             self.hass.async_create_task(self._async_refresh_wifi(panel_id))
+            self.hass.async_create_task(self._async_refresh_model(panel_id))
         if cfg.get(CONF_SSH_ENABLED) and cfg.get(CONF_HAS_LIGHTBAR):
             self.hass.async_create_task(self._async_init_lightbar(panel_id))
         else:
@@ -238,6 +263,22 @@ class AlarmoPanelCoordinator:
         if ssh:
             self._panel_wifi[panel_id] = await ssh.get_wifi_status()
             await self.async_broadcast_snapshots()
+
+    async def _async_refresh_model(self, panel_id: str) -> None:
+        info = self.panels.get(panel_id)
+        if not info:
+            return
+        entry: ConfigEntry = info["entry"]
+        ssh = info.get("ssh")
+        if not ssh:
+            return
+        model = await ssh.get_model()
+        if model and entry.data.get(CONF_PANEL_MODEL) != model:
+            _LOGGER.info("Detected Crestron panel model %s for %s", model, panel_id)
+            self.hass.config_entries.async_update_entry(
+                entry,
+                data={**entry.data, CONF_PANEL_MODEL: model},
+            )
 
     async def _async_init_lightbar(self, panel_id: str) -> None:
         info = self.panels.get(panel_id)
@@ -601,6 +642,28 @@ class AlarmoPanelCoordinator:
             )
 
         delay_val = int(attrs.get("delay", 0) or 0)
+        if state in ("arming", "pending"):
+            if (
+                self._delay_state != state
+                or self._delay_end_monotonic is None
+                or (delay_val > 0 and delay_val != self._delay_total_sec)
+            ):
+                self._delay_state = state
+                self._delay_total_sec = delay_val
+                self._delay_end_monotonic = time.monotonic() + delay_val
+            remaining_sec = (
+                max(0, round(self._delay_end_monotonic - time.monotonic()))
+                if self._delay_end_monotonic is not None
+                else delay_val
+            )
+            total_sec = self._delay_total_sec or delay_val
+        else:
+            self._delay_state = None
+            self._delay_total_sec = 0
+            self._delay_end_monotonic = None
+            remaining_sec = 0
+            total_sec = 0
+
         arm_mode = attrs.get("arm_mode")
         target_mode = arm_mode.replace("armed_", "") if isinstance(arm_mode, str) else None
 
@@ -618,12 +681,15 @@ class AlarmoPanelCoordinator:
         else:
             code_disarm_req = code_format is not None
 
+        now_local = dt_util.now()
+        tz_offset_min = int((now_local.utcoffset() or dt.timedelta()).total_seconds() // 60)
+
         return {
             "state": state,
             "targetMode": target_mode,
             "enabledModes": self._enabled_modes(supported_features),
-            "delaySecondsRemaining": delay_val,
-            "delayTotalSeconds": delay_val,
+            "delaySecondsRemaining": remaining_sec,
+            "delayTotalSeconds": total_sec,
             "codeArmRequired": code_arm_req,
             "codeDisarmRequired": code_disarm_req,
             "codeFormat": code_format,
@@ -641,6 +707,8 @@ class AlarmoPanelCoordinator:
                 "theme": effective_theme,
                 "wifiConnected": self._panel_wifi.get(panel_id),
                 "frontendVersion": self._frontend_version,
+                "serverTimeMs": int(now_local.timestamp() * 1000),
+                "serverTzOffsetMin": tz_offset_min,
             },
         }
 

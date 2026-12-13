@@ -1,5 +1,6 @@
 import { ref } from 'vue';
 import type { AlarmBackend } from './alarmBackend';
+import { syncHaClock } from '../utils/haClock';
 import type {
   AlarmoSnapshot,
   ArmMode,
@@ -80,6 +81,7 @@ export class HaWebSocketBackend implements AlarmBackend {
               return;
             }
           }
+          syncHaClock(snap.panelConfig?.serverTimeMs, snap.panelConfig?.serverTzOffsetMin);
           this.snapshot.value = snap;
         } else if (msg.type === 'result' && typeof msg.id === 'number') {
           const resolver = this.pendingRequests.get(msg.id);
