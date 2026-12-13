@@ -69,6 +69,7 @@ export interface PanelConfig {
   entrySensors: string[];
   theme?: PanelTheme;
   wifiConnected?: boolean | null;
+  frontendVersion?: string;
 }
 
 export interface AlarmoSnapshot {
@@ -79,6 +80,7 @@ export interface AlarmoSnapshot {
   delayTotalSeconds: number;
   codeArmRequired: boolean;
   codeDisarmRequired: boolean;
+  codeFormat?: 'number' | 'text' | null;
   chimeEnabled: boolean;
   showPanicButton: boolean;
   triggeredBy: string | null;
