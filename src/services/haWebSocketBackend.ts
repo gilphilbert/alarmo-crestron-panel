@@ -140,12 +140,24 @@ export class HaWebSocketBackend implements AlarmBackend {
       };
     }
 
-    return this.sendCommand({
+    const res = await this.sendCommand({
       command: 'arm',
       mode,
       code: options.code,
       forceBypass: Boolean(options.forceBypass),
     });
+
+    if (!res.ok && res.reason === 'open_sensors') {
+      const updatedBlocking = this.snapshot.value.sensors.filter(
+        (s) => s.modes.includes(mode) && (s.isOpen || s.unavailable) && !s.bypassed,
+      );
+      return {
+        ...res,
+        openSensors: updatedBlocking,
+      };
+    }
+
+    return res;
   }
 
   public async disarm(code?: string): Promise<ServiceResult> {

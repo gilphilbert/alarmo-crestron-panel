@@ -15,7 +15,8 @@ from aiohttp import WSMsgType, web
 
 from homeassistant.components.http import HomeAssistantView
 from homeassistant.config_entries import ConfigEntry
-from homeassistant.core import Event, HomeAssistant, callback
+from homeassistant.const import EVENT_HOMEASSISTANT_STARTED
+from homeassistant.core import CoreState, Event, HomeAssistant, callback
 from homeassistant.helpers import (
     area_registry as ar,
     device_registry as dr,
@@ -125,6 +126,20 @@ class AlarmoPanelCoordinator:
         self._rebuild_device_maps()
         self._register_listeners()
 
+        if self.hass.state != CoreState.running:
+            self._unsub_listeners.append(
+                self.hass.bus.async_listen_once(
+                    EVENT_HOMEASSISTANT_STARTED, self._on_ha_started
+                )
+            )
+
+    async def _on_ha_started(self, _event: Event) -> None:
+        """Re-discover Alarmo sensors once all integrations have finished loading."""
+        await self._async_load_alarmo_storage()
+        self._rebuild_device_maps()
+        self._register_listeners()
+        await self.async_broadcast_snapshots()
+
     async def async_stop(self) -> None:
         """Tear down listeners and open WebSockets."""
         for unsub in self._unsub_listeners:
@@ -182,7 +197,22 @@ class AlarmoPanelCoordinator:
             task.cancel()
 
     async def _async_load_alarmo_storage(self) -> None:
-        """Read Alarmo's .storage/alarmo.storage if available for zone/mode metadata."""
+        """Load Alarmo sensors from in-memory Alarmo store or .storage/alarmo.storage."""
+        # 1. Try live Alarmo integration data in hass.data["alarmo"] first
+        alarmo_data = self.hass.data.get("alarmo")
+        if isinstance(alarmo_data, dict):
+            coord = alarmo_data.get("coordinator")
+            store = getattr(coord, "store", None) if coord else None
+            if store and hasattr(store, "async_get_sensors"):
+                try:
+                    live_sensors = store.async_get_sensors()
+                    if isinstance(live_sensors, dict) and live_sensors:
+                        self._alarmo_storage_sensors = live_sensors
+                        return
+                except Exception as err:  # noqa: BLE001
+                    _LOGGER.debug("Could not read live Alarmo store: %s", err)
+
+        # 2. Fallback: read .storage/alarmo.storage directly (handles both list and dict)
         storage_path = Path(self.hass.config.path(".storage", "alarmo.storage"))
         if not storage_path.exists():
             return
@@ -193,8 +223,18 @@ class AlarmoPanelCoordinator:
         try:
             raw = await self.hass.async_add_executor_job(_read)
             sensors = raw.get("data", {}).get("sensors", {})
+            parsed: dict[str, dict[str, Any]] = {}
             if isinstance(sensors, dict):
-                self._alarmo_storage_sensors = sensors
+                for key, val in sensors.items():
+                    if isinstance(val, dict):
+                        eid = val.get("entity_id") or key
+                        parsed[eid] = val
+            elif isinstance(sensors, list):
+                for item in sensors:
+                    if isinstance(item, dict) and item.get("entity_id"):
+                        parsed[item["entity_id"]] = item
+            if parsed:
+                self._alarmo_storage_sensors = parsed
         except Exception as err:  # noqa: BLE001
             _LOGGER.debug("Could not read alarmo.storage: %s", err)
 
@@ -561,6 +601,18 @@ class AlarmoPanelCoordinator:
                 if code:
                     fallback_data["code"] = code
                 await self.hass.services.async_call("alarm_control_panel", svc, fallback_data, blocking=True)
+
+            await asyncio.sleep(0.15)
+            st = self.hass.states.get(alarm_eid)
+            if st and st.state == "disarmed":
+                open_attr = st.attributes.get("open_sensors")
+                if open_attr:
+                    await self.async_broadcast_snapshots()
+                    return {
+                        "ok": False,
+                        "reason": "open_sensors",
+                        "message": "Open or offline zones detected",
+                    }
             return {"ok": True}
 
         if cmd == "disarm":
