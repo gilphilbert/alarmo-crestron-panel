@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import re
 from dataclasses import dataclass
 
 _LOGGER = logging.getLogger(__name__)
@@ -67,11 +68,23 @@ class CrestronSshClient:
             try:
                 async with asyncssh.connect(**connect_kwargs) as conn:  # type: ignore[arg-type]
                     for cmd in commands:
-                        await asyncio.wait_for(conn.run(cmd, check=False), timeout=6)
+                        res = await asyncio.wait_for(conn.run(cmd, check=False), timeout=6)
+                        if res.exit_status not in (0, None) or (res.stderr or "").strip():
+                            _LOGGER.warning(
+                                "Crestron SSH command %r on %s returned exit=%s stdout=%r stderr=%r",
+                                cmd,
+                                self.config.host,
+                                res.exit_status,
+                                (res.stdout or "").strip(),
+                                (res.stderr or "").strip(),
+                            )
                 return True
             except Exception as err:  # noqa: BLE001
-                _LOGGER.debug(
-                    "Crestron SSH command failed on %s: %s", self.config.host, err
+                _LOGGER.warning(
+                    "Crestron SSH command failed on %s: %s: %s",
+                    self.config.host,
+                    type(err).__name__,
+                    err,
                 )
                 return False
 
@@ -95,24 +108,72 @@ class CrestronSshClient:
         return await self.run_commands([f"BROWSEROPEN {url}"])
 
     async def set_lightbar_rgb(self, red: int, green: int, blue: int) -> bool:
-        """Set TSW-760-LB / 770-LB USB light bar RGB intensities (0-100)."""
+        """Set TSW-760-LB / 770-LB USB light bar RGB intensities (0-100) via reserved joins."""
         r = max(0, min(100, int(red)))
         g = max(0, min(100, int(green)))
         b = max(0, min(100, int(blue)))
-        if r == 0 and g == 0 and b == 0:
-            return await self.run_commands(["LEDBAR OFF"])
         cmds: list[str] = []
-        if r > 0:
-            cmds.append(f"LEDBAR RED BRIGHT {r}")
-        if g > 0:
-            cmds.append(f"LEDBAR GREEN BRIGHT {g}")
-        if b > 0:
-            cmds.append(f"LEDBAR BLUE BRIGHT {b}")
+        for digital_join, analog_join, val in (
+            (30025, 33354, r),
+            (30026, 33355, g),
+            (30027, 33356, b),
+        ):
+            if val > 0:
+                analog_val = round(val * 65535 / 100)
+                cmds.append(f"setanalogjoin {analog_join} {analog_val}")
+                cmds.append(f"setdigitaljoin {digital_join} 1")
+            else:
+                cmds.append(f"setdigitaljoin {digital_join} 0")
+                cmds.append(f"setanalogjoin {analog_join} 0")
         return await self.run_commands(cmds)
 
     async def enable_lightbar_usb(self) -> bool:
-        """Ensure PoE+ and USB power are enabled for the attached light bar."""
-        return await self.run_commands(["poeplus on", "usbpower on"])
+        """Ensure PoE+ and USB power are enabled; reboot once if PoE+ was off."""
+        if not self.config.host:
+            return False
+        try:
+            asyncssh = await self._get_asyncssh()
+        except ImportError:
+            return False
+
+        connect_kwargs: dict[str, object] = {
+            "host": self.config.host,
+            "port": self.config.port,
+            "username": self.config.username,
+            "known_hosts": None,
+            "login_timeout": 8,
+        }
+        if self.config.private_key.strip():
+            connect_kwargs["client_keys"] = [asyncssh.import_private_key(self.config.private_key)]
+        if self.config.password:
+            connect_kwargs["password"] = self.config.password
+
+        async with self._lock:
+            try:
+                async with asyncssh.connect(**connect_kwargs) as conn:  # type: ignore[arg-type]
+                    poe_res = await asyncio.wait_for(conn.run("poeplus", check=False), timeout=6)
+                    poe_out = (poe_res.stdout or "").lower()
+                    poe_is_off = bool(
+                        re.search(r"\b(off|disabled)\b", poe_out)
+                        and not re.search(r"\b(on|enabled)\b", poe_out)
+                    )
+                    await asyncio.wait_for(conn.run("poeplus on", check=False), timeout=6)
+                    await asyncio.wait_for(conn.run("usbpower on", check=False), timeout=6)
+                    if poe_is_off:
+                        _LOGGER.info(
+                            "PoE+ was disabled on %s; enabled PoE+ and rebooting panel to apply USB lightbar power",
+                            self.config.host,
+                        )
+                        await asyncio.wait_for(conn.run("reboot", check=False), timeout=6)
+                return True
+            except Exception as err:  # noqa: BLE001
+                _LOGGER.warning(
+                    "Failed to enable lightbar USB power on %s: %s: %s",
+                    self.config.host,
+                    type(err).__name__,
+                    err,
+                )
+                return False
 
     async def get_wifi_status(self) -> bool | None:
         """Return True if panel Wi-Fi is connected, False if enabled/disconnected, None if wired."""
