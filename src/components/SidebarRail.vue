@@ -62,15 +62,18 @@ const navItems: Array<{ id: NavTab; label: string }> = [
 <template>
   <aside class="rail" :class="{ compact }">
     <div class="brand" title="Home Assistant Alarmo Panel">
-      <svg viewBox="0 0 36 36" class="brand-svg" aria-hidden="true">
-        <path
-          d="M5 17.5L18 6l13 11.5v12a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2v-12z"
-          fill="rgba(var(--ha-blue-rgb), 0.12)"
-          stroke="var(--ha-blue)"
-          stroke-width="2.4"
-          stroke-linejoin="round"
-        />
-        <circle cx="18" cy="20" r="3.2" fill="var(--ha-blue)" />
+      <svg
+        viewBox="0 0 24 24"
+        fill="none"
+        stroke="currentColor"
+        stroke-width="2"
+        stroke-linecap="round"
+        stroke-linejoin="round"
+        class="brand-svg"
+        aria-hidden="true"
+      >
+        <path d="M12 2.5 4 6v5.5c0 5 3.4 9.5 8 10.5 4.6-1 8-5.5 8-10.5V6l-8-3.5Z" />
+        <path d="M9 12.5 11 14.5 15 10.5" />
       </svg>
     </div>
 
@@ -135,8 +138,11 @@ const navItems: Array<{ id: NavTab; label: string }> = [
 }
 
 .brand {
-  width: 48px;
-  height: 48px;
+  width: 44px;
+  height: 44px;
+  border-radius: 13px;
+  background: rgba(var(--ha-blue-rgb), 0.12);
+  color: var(--ha-blue);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -146,17 +152,19 @@ const navItems: Array<{ id: NavTab; label: string }> = [
 .compact .brand {
   width: 36px;
   height: 36px;
+  border-radius: 11px;
   margin-bottom: 0;
 }
 
 .brand-svg {
-  width: 38px;
-  height: 38px;
+  width: 24px;
+  height: 24px;
+  display: block;
 }
 
 .compact .brand-svg {
-  width: 28px;
-  height: 28px;
+  width: 20px;
+  height: 20px;
 }
 
 .nav-list {

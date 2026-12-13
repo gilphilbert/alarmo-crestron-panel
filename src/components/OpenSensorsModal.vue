@@ -62,10 +62,11 @@ const emit = defineEmits<{
   width: 390px;
   max-width: 92%;
   background: var(--bg-elevated);
-  border: 1px solid var(--border-strong);
+  border: none;
   border-radius: 20px;
   padding: 22px;
   position: relative;
+  box-shadow: 0 24px 60px rgba(0, 0, 0, 0.35);
 }
 
 .close-btn {
@@ -117,7 +118,7 @@ h3 {
   justify-content: space-between;
   padding: 10px 12px;
   border-radius: 10px;
-  background: rgba(255, 255, 255, 0.04);
+  background: var(--bg-soft);
   font-size: 13px;
   font-weight: 500;
 }
@@ -140,7 +141,7 @@ h3 {
 }
 
 .btn.secondary {
-  background: rgba(255, 255, 255, 0.06);
+  background: var(--bg-soft);
   color: var(--text-primary);
 }
 

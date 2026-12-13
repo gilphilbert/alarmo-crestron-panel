@@ -327,7 +327,7 @@ function acknowledgeSystemAlert(): void {
 </script>
 
 <template>
-  <div class="panel-stage">
+  <div class="panel-stage" :class="{ 'stage-light': effectiveTheme === 'light' }">
     <div
       class="panel-frame"
       :class="[`res-${resolution}`, `theme-${effectiveTheme}`]"
@@ -492,7 +492,7 @@ function acknowledgeSystemAlert(): void {
   width: 390px;
   max-width: 100%;
   background: var(--bg-elevated);
-  border: 1px solid rgba(var(--ha-red-rgb), 0.4);
+  border: none;
   border-radius: 22px;
   padding: 28px 24px;
   text-align: center;

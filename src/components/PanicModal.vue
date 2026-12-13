@@ -48,12 +48,13 @@ const emit = defineEmits<{
 .dialog {
   width: 360px;
   max-width: 92%;
-  background: #141923;
-  border: 1px solid rgba(244, 63, 94, 0.4);
+  background: var(--bg-elevated);
+  border: none;
   border-radius: 20px;
   padding: 22px;
   text-align: center;
   position: relative;
+  box-shadow: 0 24px 60px rgba(0, 0, 0, 0.35);
 }
 
 .close-btn {
@@ -106,7 +107,8 @@ h3 {
 }
 
 .btn.secondary {
-  background: rgba(255, 255, 255, 0.08);
+  background: var(--bg-soft);
+  color: var(--text-primary);
 }
 
 .btn.danger {
