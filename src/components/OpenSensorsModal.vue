@@ -11,10 +11,27 @@ const emit = defineEmits<{
   (e: 'bypass-and-arm'): void;
   (e: 'cancel'): void;
 }>();
+
+let pointerDownOnBackdrop = false;
+
+function onBackdropPointerDown(e: PointerEvent): void {
+  pointerDownOnBackdrop = e.target === e.currentTarget;
+}
+
+function onBackdropClick(e: MouseEvent): void {
+  if (pointerDownOnBackdrop && e.target === e.currentTarget) {
+    emit('cancel');
+  }
+  pointerDownOnBackdrop = false;
+}
 </script>
 
 <template>
-  <div class="modal-backdrop" @click.self="emit('cancel')">
+  <div
+    class="modal-backdrop"
+    @pointerdown="onBackdropPointerDown"
+    @click="onBackdropClick"
+  >
     <div class="dialog">
       <button type="button" class="close-btn" @click="emit('cancel')">
         <X :size="18" />

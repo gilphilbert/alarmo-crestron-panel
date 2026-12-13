@@ -162,7 +162,7 @@ onUnmounted(() => window.removeEventListener('keydown', onKeyDown));
           type="button"
           class="q-key wide confirm"
           :disabled="code.length === 0"
-          @pointerdown.prevent="submit"
+          @click="submit"
         >
           OK
         </button>
@@ -187,7 +187,7 @@ onUnmounted(() => window.removeEventListener('keydown', onKeyDown));
         type="button"
         class="key confirm"
         :disabled="code.length === 0"
-        @pointerdown.prevent="submit"
+        @click="submit"
       >
         OK
       </button>

@@ -5,7 +5,8 @@ export default defineConfig(({ mode }) => ({
   plugins: [vue()],
   base: mode === 'production' ? '/alarmo-panel/' : './',
   build: {
-    target: 'chrome87',
+    target: 'chrome64',
+    cssTarget: 'chrome58',
     outDir: 'custom_components/alarmo_crestron_panel/frontend',
     emptyOutDir: true,
     assetsDir: 'assets',
