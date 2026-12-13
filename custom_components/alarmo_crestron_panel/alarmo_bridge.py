@@ -111,6 +111,36 @@ def _parse_hhmm(value: str, fallback: dt.time) -> dt.time:
         return fallback
 
 
+def detect_alarmo_entity(hass: HomeAssistant, preferred: str | None = None) -> str:
+    """Resolve the active Alarmo alarm_control_panel entity ID.
+
+    If `preferred` exists in hass.states, return it. Otherwise auto-discover
+    Alarmo's alarm_control_panel entity (preferring master/alarmo if multiple
+    areas exist) so renaming areas in Alarmo does not break the integration.
+    """
+    if preferred and hass.states.get(preferred) is not None:
+        return preferred
+
+    ent_reg = er.async_get(hass)
+    alarmo_candidates = sorted(
+        entry.entity_id
+        for entry in ent_reg.entities.values()
+        if entry.domain == "alarm_control_panel"
+        and entry.platform == "alarmo"
+        and hass.states.get(entry.entity_id) is not None
+    )
+    if not alarmo_candidates:
+        alarmo_candidates = sorted(hass.states.async_entity_ids("alarm_control_panel"))
+
+    if alarmo_candidates:
+        for eid in alarmo_candidates:
+            if eid in ("alarm_control_panel.alarmo_master", "alarm_control_panel.master", "alarm_control_panel.alarmo") or eid.endswith("_master"):
+                return eid
+        return alarmo_candidates[0]
+
+    return preferred or "alarm_control_panel.alarmo"
+
+
 class AlarmoPanelCoordinator:
     """Coordinates Alarmo state, sensor discovery, and connected panels."""
 
@@ -146,6 +176,9 @@ class AlarmoPanelCoordinator:
     @property
     def hub_cfg(self) -> dict[str, Any]:
         return {**self.hub_entry.data, **self.hub_entry.options}
+
+    def _resolve_alarm_entity(self) -> str:
+        return detect_alarmo_entity(self.hass, self.hub_cfg.get(CONF_ALARM_ENTITY))
 
     async def async_start(self) -> None:
         """Load Alarmo metadata and start state/event listeners."""
@@ -293,7 +326,7 @@ class AlarmoPanelCoordinator:
             if extra not in ids:
                 ids.append(extra)
 
-        alarm_state = self.hass.states.get(self.hub_cfg.get(CONF_ALARM_ENTITY, ""))
+        alarm_state = self.hass.states.get(self._resolve_alarm_entity())
         if alarm_state:
             for attr_key in ("open_sensors", "bypassed_sensors"):
                 val = alarm_state.attributes.get(attr_key)
@@ -316,7 +349,7 @@ class AlarmoPanelCoordinator:
         watched.update(self._battery_map.values())
         watched.update(self._tamper_map.values())
         watched.update(self.hub_cfg.get(CONF_SMART_HOME_ENTITIES, []))
-        alarm_entity = self.hub_cfg.get(CONF_ALARM_ENTITY)
+        alarm_entity = self._resolve_alarm_entity()
         if alarm_entity:
             watched.add(alarm_entity)
         watched.add("sun.sun")
@@ -331,11 +364,26 @@ class AlarmoPanelCoordinator:
         self._unsub_listeners.append(
             self.hass.bus.async_listen("alarmo_failed_to_arm", self._on_alarmo_fault)
         )
+        self._unsub_listeners.append(
+            self.hass.bus.async_listen(
+                er.EVENT_ENTITY_REGISTRY_UPDATED, self._on_entity_registry_updated
+            )
+        )
+
+    @callback
+    def _on_entity_registry_updated(self, event: Event) -> None:
+        entity_id = event.data.get("entity_id", "")
+        old_entity_id = event.data.get("old_entity_id", "")
+        if entity_id.startswith("alarm_control_panel.") or old_entity_id.startswith(
+            "alarm_control_panel."
+        ):
+            self._register_listeners()
+            self.hass.async_create_task(self.async_broadcast_snapshots())
 
     @callback
     def _on_state_change(self, event: Event) -> None:
         entity_id = event.data.get("entity_id", "")
-        alarm_entity = self.hub_cfg.get(CONF_ALARM_ENTITY)
+        alarm_entity = self._resolve_alarm_entity()
         if entity_id == alarm_entity:
             new_state = event.data.get("new_state")
             old_state = event.data.get("old_state")
@@ -456,7 +504,7 @@ class AlarmoPanelCoordinator:
     def build_snapshot(self, panel_id: str) -> dict[str, Any]:
         """Build JSON snapshot matching the Vue AlarmoSnapshot interface."""
         cfg = self.hub_cfg
-        alarm_eid = cfg.get(CONF_ALARM_ENTITY, "alarm_control_panel.alarmo")
+        alarm_eid = self._resolve_alarm_entity()
         alarm_st = self.hass.states.get(alarm_eid)
 
         state = alarm_st.state if alarm_st else "disarmed"
@@ -618,7 +666,7 @@ class AlarmoPanelCoordinator:
     async def handle_ws_command(self, panel_id: str, msg: dict[str, Any]) -> dict[str, Any]:
         """Handle an action command sent from a panel WebSocket."""
         cmd = msg.get("command")
-        alarm_eid = self.hub_cfg.get(CONF_ALARM_ENTITY, "alarm_control_panel.alarmo")
+        alarm_eid = self._resolve_alarm_entity()
 
         if cmd == "arm":
             mode = msg.get("mode", "away")
@@ -631,14 +679,18 @@ class AlarmoPanelCoordinator:
             }
             if code:
                 service_data["code"] = code
-            if self.hass.services.has_service("alarmo", "arm"):
-                await self.hass.services.async_call("alarmo", "arm", service_data, blocking=True)
-            else:
-                svc = f"alarm_arm_{mode}"
-                fallback_data: dict[str, Any] = {"entity_id": alarm_eid}
-                if code:
-                    fallback_data["code"] = code
-                await self.hass.services.async_call("alarm_control_panel", svc, fallback_data, blocking=True)
+            try:
+                if self.hass.services.has_service("alarmo", "arm"):
+                    await self.hass.services.async_call("alarmo", "arm", service_data, blocking=True)
+                else:
+                    svc = f"alarm_arm_{mode}"
+                    fallback_data: dict[str, Any] = {"entity_id": alarm_eid}
+                    if code:
+                        fallback_data["code"] = code
+                    await self.hass.services.async_call("alarm_control_panel", svc, fallback_data, blocking=True)
+            except Exception as err:  # noqa: BLE001
+                _LOGGER.warning("Arm command failed for %s: %s", alarm_eid, err)
+                return {"ok": False, "message": str(err)}
 
             await asyncio.sleep(0.15)
             st = self.hass.states.get(alarm_eid)
@@ -664,7 +716,11 @@ class AlarmoPanelCoordinator:
             data: dict[str, Any] = {"entity_id": alarm_eid}
             if code:
                 data["code"] = code
-            await self.hass.services.async_call("alarm_control_panel", "alarm_disarm", data, blocking=True)
+            try:
+                await self.hass.services.async_call("alarm_control_panel", "alarm_disarm", data, blocking=True)
+            except Exception as err:  # noqa: BLE001
+                _LOGGER.warning("Disarm command failed for %s: %s", alarm_eid, err)
+                return {"ok": False, "message": str(err)}
             await asyncio.sleep(0.15)
             st = self.hass.states.get(alarm_eid)
             if st and st.state != "disarmed":
@@ -672,9 +728,13 @@ class AlarmoPanelCoordinator:
             return {"ok": True}
 
         if cmd == "panic":
-            await self.hass.services.async_call(
-                "alarm_control_panel", "alarm_trigger", {"entity_id": alarm_eid}, blocking=True
-            )
+            try:
+                await self.hass.services.async_call(
+                    "alarm_control_panel", "alarm_trigger", {"entity_id": alarm_eid}, blocking=True
+                )
+            except Exception as err:  # noqa: BLE001
+                _LOGGER.warning("Panic command failed for %s: %s", alarm_eid, err)
+                return {"ok": False, "message": str(err)}
             return {"ok": True}
 
         if cmd == "toggle_chime":
@@ -710,7 +770,7 @@ class AlarmoPanelCoordinator:
     def _desired_lightbar_pattern(self, panel_id: str) -> str:
         """Compute desired light bar pattern for a panel based on Alarmo & UI state."""
         cfg = self.hub_cfg
-        alarm_eid = cfg.get(CONF_ALARM_ENTITY, "alarm_control_panel.alarmo")
+        alarm_eid = self._resolve_alarm_entity()
         alarm_st = self.hass.states.get(alarm_eid)
         state = alarm_st.state if alarm_st else "disarmed"
 

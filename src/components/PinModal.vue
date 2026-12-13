@@ -220,6 +220,8 @@ defineExpose({ clearCode });
 
 .pin-modal {
   width: 340px;
+  max-height: 96%;
+  overflow-y: auto;
   background: var(--bg-elevated);
   border-radius: 24px;
   padding: 24px;
@@ -229,24 +231,36 @@ defineExpose({ clearCode });
 }
 
 .pin-modal.compact {
-  width: 280px;
-  padding: 16px;
-  border-radius: 18px;
+  width: 340px;
+  padding: 14px 20px;
+  border-radius: 20px;
 }
 
 .pin-modal.text-mode {
-  width: 460px;
-  max-width: 94%;
+  width: min(880px, 94%);
+  padding: 18px 22px;
+  max-height: 96%;
+  overflow-y: auto;
+}
+
+.pin-modal.compact.text-mode {
+  width: 94%;
+  padding: 14px 16px;
 }
 
 .text-input-row {
   display: flex;
   align-items: center;
   gap: 8px;
-  margin: 14px 0 8px;
+  margin: 10px 0 6px;
   background: var(--bg-key);
   border-radius: 12px;
-  padding: 6px 10px;
+  padding: 6px 12px;
+}
+
+.compact .text-input-row {
+  margin: 8px 0 4px;
+  padding: 4px 10px;
 }
 
 .text-code-input {
@@ -254,7 +268,7 @@ defineExpose({ clearCode });
   background: transparent;
   border: none;
   color: var(--text-primary);
-  font-size: 16px;
+  font-size: 18px;
   outline: none;
 }
 
@@ -262,36 +276,67 @@ defineExpose({ clearCode });
   color: var(--text-secondary);
   display: flex;
   align-items: center;
+  padding: 4px;
 }
 
 .qwerty {
   display: flex;
   flex-direction: column;
+  gap: 8px;
+  margin-top: 8px;
+}
+
+.compact .qwerty {
   gap: 6px;
-  margin-top: 10px;
+  margin-top: 6px;
 }
 
 .qwerty-row {
   display: flex;
   justify-content: center;
-  gap: 5px;
+  gap: 8px;
+}
+
+.compact .qwerty-row {
+  gap: 6px;
 }
 
 .q-key {
   flex: 1;
-  max-width: 38px;
-  height: 40px;
-  border-radius: 8px;
+  max-width: 78px;
+  height: 58px;
+  border-radius: 12px;
   background: var(--bg-key);
-  font-size: 15px;
+  border: 1px solid var(--border-subtle);
+  font-size: 20px;
   font-weight: 600;
   display: flex;
   align-items: center;
   justify-content: center;
+  transition: background-color 0.1s ease, transform 0.08s ease;
+}
+
+.compact .q-key {
+  max-width: 82px;
+  height: 52px;
+  border-radius: 10px;
+  font-size: 18px;
+}
+
+.q-key:hover:not(:disabled) {
+  background: var(--bg-key-hover);
+}
+
+.q-key:active:not(:disabled) {
+  transform: scale(0.96);
 }
 
 .q-key.wide {
-  max-width: 110px;
+  max-width: 200px;
+}
+
+.compact .q-key.wide {
+  max-width: 180px;
 }
 
 .q-key.confirm {
@@ -399,12 +444,12 @@ h3 {
 }
 
 .compact .keypad {
-  gap: 6px;
+  gap: 8px;
   margin-top: 10px;
 }
 
 .key {
-  height: 58px;
+  height: 64px;
   border-radius: 14px;
   background: var(--bg-key);
   border: 1px solid var(--border-subtle);
@@ -417,9 +462,9 @@ h3 {
 }
 
 .compact .key {
-  height: 44px;
-  font-size: 17px;
-  border-radius: 10px;
+  height: 66px;
+  font-size: 21px;
+  border-radius: 12px;
 }
 
 .key:hover:not(:disabled) {
