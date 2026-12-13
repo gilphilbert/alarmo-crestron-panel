@@ -421,13 +421,13 @@ h3 {
   width: 14px;
   height: 14px;
   border-radius: 50%;
-  border: 2px solid var(--border-strong);
-  transition: background-color 0.12s ease, border-color 0.12s ease;
+  background: var(--border-strong);
+  transition: background-color 0.12s ease, transform 0.12s ease;
 }
 
 .dot.filled {
   background: var(--accent-emerald);
-  border-color: var(--accent-emerald);
+  transform: scale(1.08);
 }
 
 .err-msg {

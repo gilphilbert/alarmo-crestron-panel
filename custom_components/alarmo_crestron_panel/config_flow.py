@@ -77,6 +77,28 @@ from .const import (
 )
 
 
+_LIGHTBAR_COLOR_OPTIONS = [
+    {"value": "steady_green", "label": "Steady green"},
+    {"value": "steady_amber", "label": "Steady amber"},
+    {"value": "steady_red", "label": "Steady red"},
+    {"value": "steady_blue", "label": "Steady blue"},
+    {"value": "off", "label": "Off"},
+]
+
+_LEGACY_LIGHTBAR_MAP = {
+    "exit_green": "steady_green",
+    "entry_amber": "steady_amber",
+    "bypass_prompt_amber": "steady_amber",
+    "triggered_red": "steady_red",
+    "low_battery_pulse": "steady_red",
+}
+
+
+def _normalize_lightbar(value: Any, fallback: str) -> str:
+    raw = str(value or fallback)
+    return _LEGACY_LIGHTBAR_MAP.get(raw, raw)
+
+
 def _hub_schema(defaults: dict[str, Any], hass: HomeAssistant | None = None) -> vol.Schema:
     default_alarm = (
         detect_alarmo_entity(hass, defaults.get(CONF_ALARM_ENTITY))
@@ -173,67 +195,46 @@ def _hub_schema(defaults: dict[str, Any], hass: HomeAssistant | None = None) -> 
             ),
             vol.Optional(
                 CONF_LIGHTBAR_EXIT,
-                default=defaults.get(CONF_LIGHTBAR_EXIT, DEFAULT_LIGHTBAR_EXIT),
+                default=_normalize_lightbar(defaults.get(CONF_LIGHTBAR_EXIT), DEFAULT_LIGHTBAR_EXIT),
             ): selector.SelectSelector(
                 selector.SelectSelectorConfig(
-                    options=[
-                        {"value": "exit_green", "label": "Steady green"},
-                        {"value": "bypass_prompt_amber", "label": "Steady amber"},
-                        {"value": "off", "label": "Off"},
-                    ],
+                    options=_LIGHTBAR_COLOR_OPTIONS,
                     mode=selector.SelectSelectorMode.DROPDOWN,
                 )
             ),
             vol.Optional(
                 CONF_LIGHTBAR_ENTRY,
-                default=defaults.get(CONF_LIGHTBAR_ENTRY, DEFAULT_LIGHTBAR_ENTRY),
+                default=_normalize_lightbar(defaults.get(CONF_LIGHTBAR_ENTRY), DEFAULT_LIGHTBAR_ENTRY),
             ): selector.SelectSelector(
                 selector.SelectSelectorConfig(
-                    options=[
-                        {"value": "entry_amber", "label": "Smooth breathing amber"},
-                        {"value": "bypass_prompt_amber", "label": "Steady amber"},
-                        {"value": "triggered_red", "label": "Flash red"},
-                        {"value": "off", "label": "Off"},
-                    ],
+                    options=_LIGHTBAR_COLOR_OPTIONS,
                     mode=selector.SelectSelectorMode.DROPDOWN,
                 )
             ),
             vol.Optional(
                 CONF_LIGHTBAR_TRIGGERED,
-                default=defaults.get(CONF_LIGHTBAR_TRIGGERED, DEFAULT_LIGHTBAR_TRIGGERED),
+                default=_normalize_lightbar(defaults.get(CONF_LIGHTBAR_TRIGGERED), DEFAULT_LIGHTBAR_TRIGGERED),
             ): selector.SelectSelector(
                 selector.SelectSelectorConfig(
-                    options=[
-                        {"value": "triggered_red", "label": "Flash red"},
-                        {"value": "steady_red", "label": "Steady red"},
-                        {"value": "off", "label": "Off"},
-                    ],
+                    options=_LIGHTBAR_COLOR_OPTIONS,
                     mode=selector.SelectSelectorMode.DROPDOWN,
                 )
             ),
             vol.Optional(
                 CONF_LIGHTBAR_BYPASS,
-                default=defaults.get(CONF_LIGHTBAR_BYPASS, DEFAULT_LIGHTBAR_BYPASS),
+                default=_normalize_lightbar(defaults.get(CONF_LIGHTBAR_BYPASS), DEFAULT_LIGHTBAR_BYPASS),
             ): selector.SelectSelector(
                 selector.SelectSelectorConfig(
-                    options=[
-                        {"value": "bypass_prompt_amber", "label": "Steady amber"},
-                        {"value": "entry_amber", "label": "Smooth breathing amber"},
-                        {"value": "off", "label": "Off"},
-                    ],
+                    options=_LIGHTBAR_COLOR_OPTIONS,
                     mode=selector.SelectSelectorMode.DROPDOWN,
                 )
             ),
             vol.Optional(
                 CONF_LIGHTBAR_LOW_BAT,
-                default=defaults.get(CONF_LIGHTBAR_LOW_BAT, DEFAULT_LIGHTBAR_LOW_BAT),
+                default=_normalize_lightbar(defaults.get(CONF_LIGHTBAR_LOW_BAT), DEFAULT_LIGHTBAR_LOW_BAT),
             ): selector.SelectSelector(
                 selector.SelectSelectorConfig(
-                    options=[
-                        {"value": "low_battery_pulse", "label": "Short red pulse every 2s"},
-                        {"value": "bypass_prompt_amber", "label": "Steady amber"},
-                        {"value": "off", "label": "Off"},
-                    ],
+                    options=_LIGHTBAR_COLOR_OPTIONS,
                     mode=selector.SelectSelectorMode.DROPDOWN,
                 )
             ),

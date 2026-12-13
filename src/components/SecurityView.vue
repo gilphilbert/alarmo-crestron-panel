@@ -120,7 +120,9 @@ const summaryParts = computed(() => {
   const total = props.snapshot.sensors.length;
   const ready = total - zoneIssueCount.value;
   if (zoneIssueCount.value === 0) {
-    parts.push(`${ready}/${total} zones secure`);
+    if (props.snapshot.state !== 'disarmed') {
+      parts.push(`${ready}/${total} zones secure`);
+    }
   } else {
     if (openCount.value > 0) parts.push(`${openCount.value} open`);
     if (offlineCount.value > 0) parts.push(`${offlineCount.value} offline`);
@@ -139,9 +141,16 @@ const ringProgress = computed(() => {
   return Math.max(0, Math.min(1, rem / total));
 });
 
-const radius = 84;
-const circumference = 2 * Math.PI * radius;
-const dashOffset = computed(() => circumference * (1 - ringProgress.value));
+const statusPillText = computed(() => {
+  const state = props.snapshot.state;
+  if (state === 'disarmed') {
+    return zoneIssueCount.value > 0 ? 'Attention Needed' : 'System Ready';
+  }
+  if (state === 'arming') return 'Arming';
+  if (state === 'pending') return 'Entry Delay';
+  if (state === 'triggered') return 'Alarm Triggered';
+  return 'System Armed';
+});
 
 const allModes: Array<{
   id: ArmMode;
@@ -249,57 +258,55 @@ const resolvedPinTitle = computed(() =>
         :class="[`tone-${ringTone}`, { pulsing: snapshot.state === 'triggered', clickable: !isDisarmed && !pinOpen }]"
         @click="!isDisarmed && !pinOpen && emit('disarm')"
       >
-      <div class="ring-container">
-        <svg viewBox="0 0 240 240" class="ring-svg">
-          <circle cx="120" cy="120" :r="radius" class="ring-track" />
-          <circle
-            cx="120"
-            cy="120"
-            :r="radius"
-            class="ring-arc"
-            :stroke-dasharray="circumference"
-            :stroke-dashoffset="dashOffset"
-          />
-        </svg>
-
-        <div class="ring-inner-disc" />
-
-        <div class="ring-center">
-          <span v-if="isCountingDown" class="countdown-num">
-            {{ snapshot.delaySecondsRemaining }}
-          </span>
-          <ShieldCheck v-else-if="isDisarmed && zoneIssueCount === 0" :size="compact ? 48 : 48" class="ring-icon" />
-          <ShieldAlert v-else-if="snapshot.state === 'triggered' || zoneIssueCount > 0" :size="compact ? 48 : 48" class="ring-icon" />
-          <Lock v-else :size="compact ? 48 : 48" class="ring-icon" />
+        <div class="status-pill">
+          <span class="status-dot" />
+          <span>{{ statusPillText }}</span>
         </div>
-      </div>
 
-      <h1 class="status-title">{{ statusTitle }}</h1>
-      <p class="status-subtitle">{{ statusSubtitle }}</p>
+        <div class="status-emblem">
+          <ShieldCheck v-if="isDisarmed && zoneIssueCount === 0" :size="compact ? 38 : 44" class="status-icon" />
+          <ShieldAlert
+            v-else-if="snapshot.state === 'triggered' || zoneIssueCount > 0 || snapshot.state === 'pending'"
+            :size="compact ? 38 : 44"
+            class="status-icon"
+          />
+          <Lock v-else :size="compact ? 38 : 44" class="status-icon" />
+        </div>
 
-      <div class="meta-row">
-        <button type="button" class="summary-btn" @click.stop="emit('open-zones')">
-          {{ summaryParts }}
-        </button>
+        <div v-if="isCountingDown" class="countdown-num">
+          {{ snapshot.delaySecondsRemaining }}<span class="countdown-unit">s</span>
+        </div>
+
+        <h1 class="status-title">{{ statusTitle }}</h1>
+        <p class="status-subtitle">{{ statusSubtitle }}</p>
+
+        <div class="meta-row">
+          <button type="button" class="summary-btn" @click.stop="emit('open-zones')">
+            {{ summaryParts }}
+          </button>
+          <button
+            type="button"
+            class="chime-pill"
+            :title="snapshot.chimeEnabled ? 'Mute door chime' : 'Enable door chime'"
+            @click.stop="emit('toggle-chime')"
+          >
+            <Volume2 v-if="snapshot.chimeEnabled" :size="14" />
+            <VolumeX v-else :size="14" />
+          </button>
+        </div>
+
         <button
+          v-if="!isDisarmed && !pinOpen"
           type="button"
-          class="chime-pill"
-          :title="snapshot.chimeEnabled ? 'Mute door chime' : 'Enable door chime'"
-          @click.stop="emit('toggle-chime')"
+          class="disarm-btn"
+          @click.stop="emit('disarm')"
         >
-          <Volume2 v-if="snapshot.chimeEnabled" :size="14" />
-          <VolumeX v-else :size="14" />
+          Tap anywhere to disarm
         </button>
-      </div>
 
-      <button
-        v-if="!isDisarmed && !pinOpen"
-        type="button"
-        class="disarm-btn"
-        @click.stop="emit('disarm')"
-      >
-        Tap anywhere to disarm
-      </button>
+        <div v-if="isCountingDown" class="progress-track">
+          <div class="progress-fill" :style="{ width: `${ringProgress * 100}%` }" />
+        </div>
       </section>
     </Transition>
 
@@ -366,7 +373,17 @@ const resolvedPinTitle = computed(() =>
             <span class="mode-subtitle">{{ mode.subtitle }}</span>
           </div>
 
-          <ChevronRight :size="20" class="chevron" />
+          <span class="arm-pill">
+            {{
+              snapshot.state === mode.activeState ||
+              (snapshot.state === 'arming' && snapshot.targetMode === mode.id)
+                ? snapshot.state === 'arming'
+                  ? 'Arming'
+                  : 'Active'
+                : 'Arm'
+            }}
+            <ChevronRight :size="15" />
+          </span>
         </button>
       </section>
     </Transition>
@@ -500,8 +517,8 @@ const resolvedPinTitle = computed(() =>
   flex: 1.05 1 0%;
   min-width: 0;
   background: var(--bg-card);
-  border: 1px solid var(--border-subtle);
-  box-shadow: var(--shadow-card);
+  border: none;
+  box-shadow: none;
   border-radius: 22px;
   display: flex;
   flex-direction: column;
@@ -510,7 +527,24 @@ const resolvedPinTitle = computed(() =>
   padding: 24px;
   text-align: center;
   position: relative;
-  transition: flex 0.32s cubic-bezier(0.22, 1, 0.36, 1), background-color 0.15s ease;
+  overflow: hidden;
+  transition: flex 0.32s cubic-bezier(0.22, 1, 0.36, 1), background-color 0.2s ease;
+}
+
+.status-card.tone-amber {
+  background: rgba(245, 158, 11, 0.14);
+}
+
+.status-card.tone-red {
+  background: rgba(var(--ha-red-rgb), 0.14);
+}
+
+.theme-light .status-card.tone-amber {
+  background: #fef3c7;
+}
+
+.theme-light .status-card.tone-red {
+  background: #fee2e2;
 }
 
 .security-grid.two-modes .status-card {
@@ -525,122 +559,170 @@ const resolvedPinTitle = computed(() =>
   background: var(--bg-card-hover);
 }
 
+.status-card.tone-amber.clickable:hover {
+  background: rgba(245, 158, 11, 0.2);
+}
+
+.status-card.tone-red.clickable:hover {
+  background: rgba(var(--ha-red-rgb), 0.2);
+}
+
+.theme-light .status-card.tone-amber.clickable:hover {
+  background: #fde68a;
+}
+
+.theme-light .status-card.tone-red.clickable:hover {
+  background: #fecaca;
+}
+
 .compact .status-card {
   border-radius: 16px;
-  padding: 12px;
+  padding: 14px;
 }
 
-.ring-container {
-  position: relative;
-  width: 240px;
-  height: 240px;
-  display: flex;
+.status-pill {
+  display: inline-flex;
   align-items: center;
-  justify-content: center;
-  margin-bottom: 10px;
+  gap: 8px;
+  padding: 6px 14px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  margin-bottom: 18px;
 }
 
-.compact .ring-container {
-  width: 212px;
-  height: 212px;
-  margin-bottom: 10px;
+.compact .status-pill {
+  font-size: 11px;
+  padding: 4px 11px;
+  margin-bottom: 12px;
 }
 
-.ring-svg {
-  width: 100%;
-  height: 100%;
-  overflow: visible;
-  transform: rotate(-90deg);
-}
-
-.ring-track {
-  fill: none;
-  stroke: var(--ring-track);
-  stroke-width: 12;
-}
-
-.ring-arc {
-  fill: none;
-  stroke-width: 12;
-  stroke-linecap: round;
-  transition: stroke-dashoffset 0.35s linear, stroke 0.25s ease;
-}
-
-.ring-inner-disc {
-  position: absolute;
-  width: 52%;
-  height: 52%;
+.status-dot {
+  width: 7px;
+  height: 7px;
   border-radius: 50%;
-  border: 1.5px solid transparent;
-  transition: background-color 0.25s ease, border-color 0.25s ease, box-shadow 0.25s ease;
-  pointer-events: none;
+  background: currentColor;
 }
 
-.tone-emerald .ring-arc {
-  stroke: var(--accent-emerald);
-}
-
-.tone-emerald .ring-inner-disc {
-  background: rgba(16, 217, 129, 0.1);
-  border-color: rgba(16, 217, 129, 0.24);
-  box-shadow: 0 0 28px rgba(16, 217, 129, 0.18);
-}
-
-.tone-emerald .ring-icon {
+.tone-emerald .status-pill {
+  background: rgba(16, 217, 129, 0.14);
   color: var(--accent-emerald);
 }
 
-.tone-amber .ring-arc {
-  stroke: var(--accent-amber);
-}
-
-.tone-amber .ring-inner-disc {
-  background: rgba(245, 158, 11, 0.11);
-  border-color: rgba(245, 158, 11, 0.28);
-  box-shadow: 0 0 28px rgba(245, 158, 11, 0.2);
-}
-
-.tone-amber .ring-icon,
-.tone-amber .countdown-num {
+.tone-amber .status-pill {
+  background: rgba(245, 158, 11, 0.18);
   color: var(--accent-amber);
 }
 
-.tone-red .ring-arc {
-  stroke: var(--ha-red);
-}
-
-.tone-red .ring-inner-disc {
-  background: rgba(var(--ha-red-rgb), 0.12);
-  border-color: rgba(var(--ha-red-rgb), 0.3);
-  box-shadow: 0 0 32px rgba(var(--ha-red-rgb), 0.24);
-}
-
-.tone-red .ring-icon,
-.tone-red .countdown-num {
+.tone-red .status-pill {
+  background: rgba(var(--ha-red-rgb), 0.18);
   color: var(--ha-red);
 }
 
-.status-card.pulsing {
-  border-color: rgba(var(--ha-red-rgb), 0.5);
-  box-shadow: inset 0 0 40px rgba(var(--ha-red-rgb), 0.12);
+.theme-light .tone-emerald .status-pill {
+  color: #059669;
 }
 
-.ring-center {
-  position: absolute;
-  inset: 0;
+.theme-light .tone-amber .status-pill {
+  background: rgba(217, 119, 6, 0.14);
+  color: #b45309;
+}
+
+.theme-light .tone-red .status-pill {
+  background: rgba(220, 38, 38, 0.12);
+  color: #b91c1c;
+}
+
+.status-emblem {
+  width: 84px;
+  height: 84px;
+  border-radius: 24px;
   display: flex;
   align-items: center;
   justify-content: center;
+  margin-bottom: 18px;
+}
+
+.compact .status-emblem {
+  width: 66px;
+  height: 66px;
+  border-radius: 18px;
+  margin-bottom: 12px;
+}
+
+.tone-emerald .status-emblem {
+  background: rgba(16, 217, 129, 0.14);
+  color: var(--accent-emerald);
+}
+
+.tone-amber .status-emblem {
+  background: rgba(245, 158, 11, 0.18);
+  color: var(--accent-amber);
+}
+
+.tone-red .status-emblem {
+  background: rgba(var(--ha-red-rgb), 0.18);
+  color: var(--ha-red);
 }
 
 .countdown-num {
-  font-size: 48px;
-  font-weight: 700;
+  font-size: 56px;
+  font-weight: 800;
+  line-height: 1;
+  letter-spacing: -0.03em;
+  margin-bottom: 6px;
   font-variant-numeric: tabular-nums;
 }
 
 .compact .countdown-num {
-  font-size: 42px;
+  font-size: 44px;
+}
+
+.countdown-unit {
+  font-size: 26px;
+  font-weight: 700;
+  opacity: 0.75;
+  margin-left: 2px;
+}
+
+.tone-amber .countdown-num {
+  color: var(--accent-amber);
+}
+
+.tone-red .countdown-num {
+  color: var(--ha-red);
+}
+
+.progress-track {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 6px;
+  background: rgba(255, 255, 255, 0.08);
+}
+
+.theme-light .progress-track {
+  background: rgba(0, 0, 0, 0.08);
+}
+
+.progress-fill {
+  height: 100%;
+  transition: width 0.35s linear;
+}
+
+.tone-emerald .progress-fill {
+  background: var(--accent-emerald);
+}
+
+.tone-amber .progress-fill {
+  background: var(--accent-amber);
+}
+
+.tone-red .progress-fill {
+  background: var(--ha-red);
 }
 
 .status-title {
@@ -785,7 +867,7 @@ const resolvedPinTitle = computed(() =>
   justify-content: center;
 }
 
-.two-modes .mode-card .chevron {
+.two-modes .mode-card .arm-pill {
   display: none;
 }
 
@@ -811,15 +893,15 @@ const resolvedPinTitle = computed(() =>
   flex: 1;
   min-height: 0;
   background: var(--bg-card);
-  border: 1px solid var(--border-subtle);
-  box-shadow: var(--shadow-card);
+  border: none;
+  box-shadow: none;
   border-radius: 22px;
   padding: 0 28px;
   display: flex;
   align-items: center;
   gap: 22px;
   text-align: left;
-  transition: background-color 0.15s ease, border-color 0.15s ease, transform 0.08s ease;
+  transition: background-color 0.15s ease, transform 0.08s ease;
 }
 
 .dense .mode-card {
@@ -838,7 +920,7 @@ const resolvedPinTitle = computed(() =>
   text-align: center;
 }
 
-.compact .mode-card .chevron {
+.compact .mode-card .arm-pill {
   display: none;
 }
 
@@ -859,24 +941,8 @@ const resolvedPinTitle = computed(() =>
   transform: scale(0.99);
 }
 
-.mode-card.active.mode-red {
-  background: linear-gradient(90deg, rgba(var(--ha-red-rgb), 0.16), var(--bg-card));
-}
-
-.mode-card.active.mode-blue {
-  background: linear-gradient(90deg, rgba(var(--ha-blue-rgb), 0.16), var(--bg-card));
-}
-
-.mode-card.active.mode-purple {
-  background: linear-gradient(90deg, rgba(139, 92, 246, 0.16), var(--bg-card));
-}
-
-.mode-card.active.mode-teal {
-  background: linear-gradient(90deg, rgba(20, 184, 166, 0.16), var(--bg-card));
-}
-
-.mode-card.active.mode-amber {
-  background: linear-gradient(90deg, rgba(245, 158, 11, 0.16), var(--bg-card));
+.mode-card.active {
+  background: var(--bg-card-hover);
 }
 
 .mode-icon {
@@ -1007,8 +1073,54 @@ const resolvedPinTitle = computed(() =>
   font-size: 14px;
 }
 
-.chevron {
-  color: var(--text-muted);
+.arm-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 8px 14px;
+  border-radius: 12px;
+  font-size: 14px;
+  font-weight: 600;
   flex-shrink: 0;
+}
+
+.mode-red .arm-pill {
+  background: rgba(var(--ha-red-rgb), 0.14);
+  color: var(--ha-red);
+}
+
+.mode-blue .arm-pill {
+  background: rgba(var(--ha-blue-rgb), 0.14);
+  color: var(--ha-blue);
+}
+
+.mode-purple .arm-pill {
+  background: rgba(139, 92, 246, 0.14);
+  color: #a78bfa;
+}
+
+.mode-teal .arm-pill {
+  background: rgba(20, 184, 166, 0.14);
+  color: #2dd4bf;
+}
+
+.mode-amber .arm-pill {
+  background: rgba(245, 158, 11, 0.14);
+  color: #fbbf24;
+}
+
+.theme-light .mode-purple .arm-pill,
+.theme-light .mode-purple .mode-icon {
+  color: #7c3aed;
+}
+
+.theme-light .mode-teal .arm-pill,
+.theme-light .mode-teal .mode-icon {
+  color: #0d9488;
+}
+
+.theme-light .mode-amber .arm-pill,
+.theme-light .mode-amber .mode-icon {
+  color: #d97706;
 }
 </style>

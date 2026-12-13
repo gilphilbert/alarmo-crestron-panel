@@ -68,11 +68,11 @@ const emit = defineEmits<{
   width: 390px;
   max-width: 92%;
   background: var(--bg-elevated);
-  border: 1px solid rgba(var(--ha-red-rgb), 0.45);
+  border: none;
   border-radius: 20px;
   padding: 22px;
   position: relative;
-  box-shadow: 0 24px 60px rgba(0, 0, 0, 0.45);
+  box-shadow: 0 24px 60px rgba(0, 0, 0, 0.35);
 }
 
 .close-btn {

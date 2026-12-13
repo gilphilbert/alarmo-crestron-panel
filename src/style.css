@@ -105,6 +105,10 @@ button:focus-visible {
   background: radial-gradient(circle at 50% 0%, #111824 0%, #05070a 75%);
 }
 
+.panel-stage.stage-light {
+  background: #f3f5f8;
+}
+
 .panel-frame {
   width: 100%;
   height: 100%;
@@ -129,6 +133,12 @@ button:focus-visible {
   border-radius: 14px;
   border: 1px solid var(--border-strong);
   box-shadow: 0 24px 64px rgba(0, 0, 0, 0.75);
+}
+
+.panel-frame.theme-light.res-tsw-760,
+.panel-frame.theme-light.res-tsw-560 {
+  border-color: rgba(15, 23, 42, 0.08);
+  box-shadow: 0 14px 40px rgba(15, 23, 42, 0.08);
 }
 
 .panel-main {

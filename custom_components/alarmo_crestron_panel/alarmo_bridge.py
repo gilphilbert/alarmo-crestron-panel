@@ -891,54 +891,31 @@ class AlarmoPanelCoordinator:
         )
 
     async def _run_lightbar_pattern(self, ssh: Any, pattern: str, max_bright: int) -> None:
-        """Drive steady or animated light bar patterns over SSH."""
+        """Drive solid light bar colors over SSH (no animated effects due to SSH latency)."""
         try:
             if pattern == "off":
                 await ssh.set_lightbar_rgb(0, 0, 0)
                 return
 
-            if pattern == "exit_green":
+            if pattern in ("steady_green", "exit_green"):
                 await ssh.set_lightbar_rgb(0, max_bright, 0)
                 return
 
-            if pattern == "bypass_prompt_amber":
+            if pattern in ("steady_amber", "entry_amber", "bypass_prompt_amber"):
                 await ssh.set_lightbar_rgb(max_bright, max(1, max_bright // 2), 0)
                 return
 
-            if pattern == "steady_red":
+            if pattern in ("steady_red", "triggered_red", "low_battery_pulse"):
                 await ssh.set_lightbar_rgb(max_bright, 0, 0)
                 return
 
-            if pattern == "entry_amber":
-                # Smooth breathing amber during entry delay
-                steps = [0.2, 0.45, 0.75, 1.0, 0.75, 0.45]
-                idx = 0
-                while True:
-                    scale = steps[idx % len(steps)]
-                    r = max(1, int(max_bright * scale))
-                    g = max(1, int((max_bright * 0.45) * scale))
-                    await ssh.set_lightbar_rgb(r, g, 0)
-                    idx += 1
-                    await asyncio.sleep(0.35)
-
-            if pattern == "triggered_red":
-                while True:
-                    await ssh.set_lightbar_rgb(max_bright, 0, 0)
-                    await asyncio.sleep(0.4)
-                    await ssh.set_lightbar_rgb(0, 0, 0)
-                    await asyncio.sleep(0.4)
-
-            if pattern == "low_battery_pulse":
-                # Short red flash every 2s to attract homeowner attention
-                while True:
-                    await ssh.set_lightbar_rgb(max_bright, 0, 0)
-                    await asyncio.sleep(0.25)
-                    await ssh.set_lightbar_rgb(0, 0, 0)
-                    await asyncio.sleep(1.75)
+            if pattern == "steady_blue":
+                await ssh.set_lightbar_rgb(0, 0, max_bright)
+                return
         except asyncio.CancelledError:
             raise
         except Exception as err:  # noqa: BLE001
-            _LOGGER.debug("Light bar loop error (%s): %s", pattern, err)
+            _LOGGER.debug("Light bar sync error (%s): %s", pattern, err)
 
     def update_panel_ip_if_changed(self, panel_id: str, remote_ip: str | None) -> None:
         """Self-heal panel IP address in ConfigEntry when panel connects from a new DHCP IP."""
