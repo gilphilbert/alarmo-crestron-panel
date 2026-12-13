@@ -130,7 +130,7 @@ const bellSeverity = computed<'ok' | 'warn' | 'critical'>(() => {
               <strong>{{ s.batteryLevel }}%</strong>
             </li>
             <li v-for="s in openSensors" :key="'open-' + s.entityId" class="popover-item info">
-              <span>Zone open: {{ s.name }}</span>
+              <span>{{ s.deviceClass === 'motion' || s.deviceClass === 'occupancy' || s.deviceClass === 'presence' ? 'Activity' : 'Zone active' }}: {{ s.name }}</span>
               <span>{{ s.area }}</span>
             </li>
           </ul>

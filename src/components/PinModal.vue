@@ -8,6 +8,7 @@ const props = defineProps<{
   errorMessage?: string;
   countdownSeconds?: number;
   urgentState?: 'pending' | 'triggered' | null;
+  showDemoHint?: boolean;
   compact?: boolean;
 }>();
 
@@ -85,7 +86,9 @@ defineExpose({ clearCode });
       </div>
 
       <h3>{{ title }}</h3>
-      <p class="sub">{{ subtitle || 'Enter PIN (default: 1234)' }}</p>
+      <p class="sub">
+        {{ subtitle || (showDemoHint ? 'Enter PIN (default: 1234)' : 'Enter your PIN') }}
+      </p>
 
       <div class="dots">
         <span

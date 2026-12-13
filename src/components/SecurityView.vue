@@ -182,10 +182,11 @@ const visibleModes = computed(() =>
 );
 
 const isDenseStack = computed(() => visibleModes.value.length > 3);
+const isTwoMode = computed(() => visibleModes.value.length <= 2);
 </script>
 
 <template>
-  <div class="security-grid" :class="{ compact, armed: !isDisarmed }">
+  <div class="security-grid" :class="{ compact, armed: !isDisarmed, 'two-modes': isTwoMode }">
     <section
       class="status-card"
       :class="[`tone-${ringTone}`, { pulsing: snapshot.state === 'triggered', clickable: !isDisarmed }]"
@@ -324,6 +325,10 @@ const isDenseStack = computed(() => visibleModes.value.length > 3);
   text-align: center;
   position: relative;
   transition: flex 0.32s cubic-bezier(0.22, 1, 0.36, 1), background-color 0.15s ease;
+}
+
+.security-grid.two-modes .status-card {
+  flex: 2.1 1 0%;
 }
 
 .status-card.clickable {
@@ -552,12 +557,59 @@ const isDenseStack = computed(() => visibleModes.value.length > 3);
   gap: 10px;
 }
 
-/* 5-inch TSW-560 uses a 2-column grid instead of a tall vertical stack */
+/* 5-inch TSW-560 uses a 2-column grid for 3+ modes, but 2-mode always stacks vertically */
 .compact .modes-column {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   grid-auto-rows: minmax(0, 1fr);
   gap: 10px;
+}
+
+.two-modes .modes-column,
+.compact.two-modes .modes-column {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.compact.two-modes .modes-column {
+  gap: 10px;
+}
+
+.two-modes .mode-card {
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  padding: 16px;
+  gap: 10px;
+}
+
+.two-modes .mode-card .mode-text {
+  flex: 0 0 auto;
+  width: 100%;
+}
+
+.two-modes .mode-card .mode-title-row {
+  justify-content: center;
+}
+
+.two-modes .mode-card .chevron {
+  display: none;
+}
+
+.two-modes .mode-icon {
+  width: 56px;
+  height: 56px;
+  border-radius: 16px;
+}
+
+.two-modes .mode-title {
+  font-size: 22px;
+}
+
+.two-modes .mode-subtitle {
+  font-size: 13px;
 }
 
 .compact .modes-column .mode-card.span-full {
@@ -595,24 +647,16 @@ const isDenseStack = computed(() => visibleModes.value.length > 3);
   text-align: center;
 }
 
-.compact .mode-card.span-full {
-  flex-direction: row;
-  justify-content: flex-start;
-  text-align: left;
-  padding: 0 20px;
-  gap: 16px;
-}
-
-.compact .mode-card:not(.span-full) .chevron {
+.compact .mode-card .chevron {
   display: none;
 }
 
-.compact .mode-card:not(.span-full) .mode-text {
+.compact .mode-card .mode-text {
   flex: 0 0 auto;
   width: 100%;
 }
 
-.compact .mode-card:not(.span-full) .mode-title-row {
+.compact .mode-card .mode-title-row {
   justify-content: center;
 }
 
