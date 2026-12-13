@@ -14,10 +14,18 @@ import {
   VolumeX,
 } from 'lucide-vue-next';
 import type { AlarmoSnapshot, ArmMode } from '../types/alarmo';
+import PinKeypad from './PinKeypad.vue';
 
 const props = defineProps<{
   snapshot: AlarmoSnapshot;
   compact?: boolean;
+  pinOpen?: boolean;
+  pinMode?: ArmMode;
+  pinTitle?: string;
+  pinSubtitle?: string;
+  pinError?: string;
+  pinClearSeq?: number;
+  showDemoHint?: boolean;
 }>();
 
 const emit = defineEmits<{
@@ -25,6 +33,8 @@ const emit = defineEmits<{
   (e: 'disarm'): void;
   (e: 'toggle-chime'): void;
   (e: 'open-zones'): void;
+  (e: 'pin-submit', code: string): void;
+  (e: 'pin-cancel'): void;
 }>();
 
 const openCount = computed(() => props.snapshot.sensors.filter((s) => s.isOpen).length);
@@ -183,15 +193,62 @@ const visibleModes = computed(() =>
 
 const isDenseStack = computed(() => visibleModes.value.length > 3);
 const isTwoMode = computed(() => visibleModes.value.length <= 2);
+const isTextEntry = computed(
+  () => Boolean(props.pinOpen) && props.snapshot.codeFormat === 'text',
+);
+const canCancelPin = computed(
+  () => props.snapshot.state !== 'pending' && props.snapshot.state !== 'triggered',
+);
+const pinModeMeta = computed(() =>
+  props.pinMode ? allModes.find((m) => m.id === props.pinMode) ?? null : null,
+);
+const resolvedPinTitle = computed(() =>
+  pinModeMeta.value ? `Arming ${pinModeMeta.value.title}` : props.pinTitle || 'Disarm System',
+);
 </script>
 
 <template>
-  <div class="security-grid" :class="{ compact, armed: !isDisarmed, 'two-modes': isTwoMode }">
-    <section
-      class="status-card"
-      :class="[`tone-${ringTone}`, { pulsing: snapshot.state === 'triggered', clickable: !isDisarmed }]"
-      @click="!isDisarmed && emit('disarm')"
-    >
+  <div
+    class="security-grid"
+    :class="{
+      compact,
+      armed: !isDisarmed && !pinOpen,
+      'two-modes': isTwoMode && !pinOpen,
+      'pin-active': Boolean(pinOpen),
+      'text-keyboard': isTextEntry,
+    }"
+  >
+    <Transition name="panel-swap" mode="out-in">
+      <section
+        v-if="isTextEntry"
+        key="status-bar"
+        class="status-bar"
+        :class="`tone-${ringTone}`"
+      >
+        <div class="bar-left">
+          <div class="bar-badge">
+            <span v-if="isCountingDown" class="bar-countdown">
+              {{ snapshot.delaySecondsRemaining }}s
+            </span>
+            <ShieldCheck v-else-if="isDisarmed && zoneIssueCount === 0" :size="20" class="ring-icon" />
+            <ShieldAlert v-else-if="snapshot.state === 'triggered' || zoneIssueCount > 0" :size="20" class="ring-icon" />
+            <Lock v-else :size="20" class="ring-icon" />
+          </div>
+          <div class="bar-copy">
+            <span class="bar-title">{{ statusTitle }}</span>
+            <span class="bar-sub">{{ statusSubtitle }}</span>
+          </div>
+        </div>
+        <span class="bar-summary">{{ summaryParts }}</span>
+      </section>
+
+      <section
+        v-else
+        key="status-card"
+        class="status-card"
+        :class="[`tone-${ringTone}`, { pulsing: snapshot.state === 'triggered', clickable: !isDisarmed && !pinOpen }]"
+        @click="!isDisarmed && !pinOpen && emit('disarm')"
+      >
       <div class="ring-container">
         <svg viewBox="0 0 240 240" class="ring-svg">
           <circle cx="120" cy="120" :r="radius" class="ring-track" />
@@ -236,62 +293,83 @@ const isTwoMode = computed(() => visibleModes.value.length <= 2);
       </div>
 
       <button
-        v-if="!isDisarmed"
+        v-if="!isDisarmed && !pinOpen"
         type="button"
         class="disarm-btn"
         @click.stop="emit('disarm')"
       >
         Tap anywhere to disarm
       </button>
-    </section>
+      </section>
+    </Transition>
 
-    <section
-      class="modes-column"
-      :class="{ dense: isDenseStack, 'odd-count': visibleModes.length % 2 === 1 }"
-    >
-      <button
-        v-for="(mode, idx) in visibleModes"
-        :key="mode.id"
-        type="button"
-        class="mode-card"
-        :class="[
-          `mode-${mode.tone}`,
-          {
-            'span-full': compact && visibleModes.length % 2 === 1 && idx === 0,
-            active:
-              snapshot.state === mode.activeState ||
-              (snapshot.state === 'arming' && snapshot.targetMode === mode.id),
-          },
-        ]"
-        @click="emit('arm', mode.id)"
+    <Transition name="panel-swap" mode="out-in">
+      <section v-if="pinOpen" key="pin-col" class="pin-column">
+        <PinKeypad
+          :title="resolvedPinTitle"
+          :subtitle="pinSubtitle"
+          :accent-tone="pinModeMeta?.tone ?? null"
+          :error-message="pinError"
+          :clear-seq="pinClearSeq"
+          :code-format="snapshot.codeFormat"
+          :show-demo-hint="showDemoHint"
+          :allow-cancel="canCancelPin"
+          :compact="compact"
+          @submit="emit('pin-submit', $event)"
+          @cancel="emit('pin-cancel')"
+        />
+      </section>
+
+      <section
+        v-else
+        key="modes-col"
+        class="modes-column"
+        :class="{ dense: isDenseStack, 'odd-count': visibleModes.length % 2 === 1 }"
       >
-        <div class="mode-icon">
-          <LogOut v-if="mode.id === 'away'" :size="24" />
-          <Home v-else-if="mode.id === 'home'" :size="24" />
-          <Moon v-else-if="mode.id === 'night'" :size="24" />
-          <Plane v-else-if="mode.id === 'vacation'" :size="24" />
-          <SlidersHorizontal v-else :size="24" />
-        </div>
-
-        <div class="mode-text">
-          <div class="mode-title-row">
-            <span class="mode-title">{{ mode.title }}</span>
-            <span
-              v-if="
+        <button
+          v-for="(mode, idx) in visibleModes"
+          :key="mode.id"
+          type="button"
+          class="mode-card"
+          :class="[
+            `mode-${mode.tone}`,
+            {
+              'span-full': compact && visibleModes.length % 2 === 1 && idx === 0,
+              active:
                 snapshot.state === mode.activeState ||
-                (snapshot.state === 'arming' && snapshot.targetMode === mode.id)
-              "
-              class="active-tag"
-            >
-              {{ snapshot.state === 'arming' ? 'Arming' : 'Active' }}
-            </span>
+                (snapshot.state === 'arming' && snapshot.targetMode === mode.id),
+            },
+          ]"
+          @click="emit('arm', mode.id)"
+        >
+          <div class="mode-icon">
+            <LogOut v-if="mode.id === 'away'" :size="24" />
+            <Home v-else-if="mode.id === 'home'" :size="24" />
+            <Moon v-else-if="mode.id === 'night'" :size="24" />
+            <Plane v-else-if="mode.id === 'vacation'" :size="24" />
+            <SlidersHorizontal v-else :size="24" />
           </div>
-          <span class="mode-subtitle">{{ mode.subtitle }}</span>
-        </div>
 
-        <ChevronRight :size="20" class="chevron" />
-      </button>
-    </section>
+          <div class="mode-text">
+            <div class="mode-title-row">
+              <span class="mode-title">{{ mode.title }}</span>
+              <span
+                v-if="
+                  snapshot.state === mode.activeState ||
+                  (snapshot.state === 'arming' && snapshot.targetMode === mode.id)
+                "
+                class="active-tag"
+              >
+                {{ snapshot.state === 'arming' ? 'Arming' : 'Active' }}
+              </span>
+            </div>
+            <span class="mode-subtitle">{{ mode.subtitle }}</span>
+          </div>
+
+          <ChevronRight :size="20" class="chevron" />
+        </button>
+      </section>
+    </Transition>
   </div>
 </template>
 
@@ -309,6 +387,113 @@ const isTwoMode = computed(() => visibleModes.value.length <= 2);
 
 .security-grid.armed {
   gap: 0;
+}
+
+.security-grid.text-keyboard {
+  flex-direction: column;
+  gap: 10px;
+}
+
+.panel-swap-enter-active,
+.panel-swap-leave-active {
+  transition: opacity 0.16s cubic-bezier(0.22, 1, 0.36, 1),
+    transform 0.16s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.panel-swap-enter-from {
+  opacity: 0;
+  transform: translateY(6px) scale(0.985);
+}
+
+.panel-swap-leave-to {
+  opacity: 0;
+  transform: translateY(-4px) scale(0.985);
+}
+
+.pin-column {
+  flex: 1 1 0%;
+  min-width: 0;
+  min-height: 0;
+  display: flex;
+}
+
+.status-bar {
+  flex: 0 0 auto;
+  background: var(--bg-card);
+  border: 1px solid var(--border-subtle);
+  box-shadow: var(--shadow-card);
+  border-radius: 14px;
+  padding: 10px 16px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.bar-left {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+}
+
+.bar-badge {
+  width: 38px;
+  height: 38px;
+  border-radius: 10px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.tone-emerald .bar-badge {
+  background: rgba(16, 217, 129, 0.14);
+}
+
+.tone-amber .bar-badge {
+  background: rgba(245, 158, 11, 0.16);
+}
+
+.tone-red .bar-badge {
+  background: rgba(var(--ha-red-rgb), 0.18);
+}
+
+.bar-countdown {
+  font-size: 15px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.tone-amber .bar-countdown {
+  color: var(--accent-amber);
+}
+
+.tone-red .bar-countdown {
+  color: var(--ha-red);
+}
+
+.bar-copy {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  min-width: 0;
+}
+
+.bar-title {
+  font-size: 16px;
+  font-weight: 600;
+}
+
+.bar-sub {
+  font-size: 13px;
+  color: var(--text-secondary);
+}
+
+.bar-summary {
+  font-size: 12px;
+  color: var(--text-muted);
+  flex-shrink: 0;
 }
 
 .status-card {
