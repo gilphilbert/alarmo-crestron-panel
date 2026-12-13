@@ -6,6 +6,7 @@ from homeassistant.components.button import ButtonEntity
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import EntityCategory
 from homeassistant.core import HomeAssistant
+from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers.device_registry import DeviceInfo
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 from homeassistant.helpers.network import get_url
@@ -67,4 +68,7 @@ class CrestronProvisionButton(ButtonEntity):
         base_url = get_url(self._hass, prefer_external=False)
         token = self._entry.data.get(CONF_PANEL_TOKEN, "")
         zip_bytes = build_bootstrap_zip(base_url, self._panel_id, token)
-        await self._ssh.provision_user_project(zip_bytes)  # type: ignore[attr-defined]
+        ok = await self._ssh.provision_user_project(zip_bytes)  # type: ignore[attr-defined]
+        if not ok:
+            err = getattr(self._ssh, "last_error", None) or "SSH deployment failed"
+            raise HomeAssistantError(f"Failed to deploy to Crestron panel: {err}")
