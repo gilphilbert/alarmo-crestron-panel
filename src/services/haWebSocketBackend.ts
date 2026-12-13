@@ -77,7 +77,9 @@ export class HaWebSocketBackend implements AlarmBackend {
             if (this.initialFrontendVersion === null) {
               this.initialFrontendVersion = ver;
             } else if (ver !== this.initialFrontendVersion) {
-              window.location.reload();
+              const nextUrl = new URL(window.location.href);
+              nextUrl.searchParams.set('_v', ver);
+              window.location.replace(nextUrl.toString());
               return;
             }
           }

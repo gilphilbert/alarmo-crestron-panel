@@ -179,6 +179,11 @@ class CrestronSshClient:
         """Open a URL in the Crestron kiosk browser."""
         return await self.run_commands([f"BROWSEROPEN {url}"])
 
+    async def reboot(self) -> bool:
+        """Reboot the Crestron touch panel over SSH."""
+        _LOGGER.info("Rebooting Crestron panel at %s", self.config.host)
+        return await self.run_commands(["reboot"])
+
     async def set_lightbar_rgb(self, red: int, green: int, blue: int) -> bool:
         """Set TSW-760-LB / 770-LB USB light bar RGB intensities (0-100) via reserved joins."""
         r = max(0, min(100, int(red)))

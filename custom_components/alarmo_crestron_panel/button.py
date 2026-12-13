@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from homeassistant.components.button import ButtonEntity
+from homeassistant.components.button import ButtonDeviceClass, ButtonEntity
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import EntityCategory
 from homeassistant.core import HomeAssistant
@@ -37,18 +37,43 @@ async def async_setup_entry(
 
     panel_id = entry.data[CONF_PANEL_ID]
     model = str(entry.data.get(CONF_PANEL_MODEL, "")).upper()
+    domain_data = hass.data[DOMAIN]
+    panel_info = domain_data.get("panel_clients", {}).get(panel_id) or domain_data["coordinator"].panels[panel_id]
+    ssh = panel_info["ssh"]
+
+    entities: list[ButtonEntity] = [CrestronRebootButton(entry, panel_id, ssh)]
+
     if model.startswith("TSS-"):
         # TSS scheduling panels lock out UserProject/.ch5z deployment; remove any stale button entity.
         ent_reg = er.async_get(hass)
         stale_eid = ent_reg.async_get_entity_id("button", DOMAIN, f"{panel_id}_provision_boot")
         if stale_eid:
             ent_reg.async_remove(stale_eid)
-        return
+    else:
+        entities.append(CrestronProvisionButton(hass, entry, panel_id, ssh))
 
-    domain_data = hass.data[DOMAIN]
-    panel_info = domain_data.get("panel_clients", {}).get(panel_id) or domain_data["coordinator"].panels[panel_id]
-    ssh = panel_info["ssh"]
-    async_add_entities([CrestronProvisionButton(hass, entry, panel_id, ssh)])
+    async_add_entities(entities)
+
+
+class CrestronRebootButton(ButtonEntity):
+    """Reboots the Crestron touch panel over SSH."""
+
+    _attr_has_entity_name = True
+    _attr_name = "Reboot Panel"
+    _attr_device_class = ButtonDeviceClass.RESTART
+    _attr_entity_category = EntityCategory.CONFIG
+    _attr_icon = "mdi:restart"
+
+    def __init__(self, entry: ConfigEntry, panel_id: str, ssh: object) -> None:
+        self._ssh = ssh
+        self._attr_unique_id = f"{panel_id}_reboot"
+        self._attr_device_info = build_panel_device_info(entry)
+
+    async def async_press(self) -> None:
+        ok = await self._ssh.reboot()  # type: ignore[attr-defined]
+        if not ok:
+            err = getattr(self._ssh, "last_error", None) or "SSH reboot failed"
+            raise HomeAssistantError(f"Failed to reboot Crestron panel: {err}")
 
 
 class CrestronProvisionButton(ButtonEntity):
