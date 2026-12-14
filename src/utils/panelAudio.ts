@@ -117,3 +117,19 @@ export function playAttentionTone(): void {
   scheduleTone(ctx, 587.33, 0, 0.13, 0.16, 'triangle');
   scheduleTone(ctx, 392.0, 0.14, 0.2, 0.16, 'triangle');
 }
+
+/** Confirmation chime when alarm transitions to an armed state. */
+export function playArmedTone(): void {
+  const ctx = getAudioContext();
+  if (!ctx) return;
+  scheduleTone(ctx, 523.25, 0, 0.13, 0.15, 'sine');
+  scheduleTone(ctx, 783.99, 0.11, 0.22, 0.16, 'sine');
+}
+
+/** Friendly release chime when alarm transitions to disarmed. */
+export function playDisarmedTone(): void {
+  const ctx = getAudioContext();
+  if (!ctx) return;
+  scheduleTone(ctx, 783.99, 0, 0.13, 0.14, 'sine');
+  scheduleTone(ctx, 523.25, 0.11, 0.24, 0.15, 'sine');
+}

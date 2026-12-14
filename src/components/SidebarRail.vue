@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { onUnmounted, ref } from 'vue';
-import { Shield, LayoutGrid, Home, History, Siren } from 'lucide-vue-next';
+import { Shield, Radio, Home, History, Siren } from 'lucide-vue-next';
 import type { NavTab } from '../types/alarmo';
 
 const props = defineProps<{
@@ -88,7 +88,7 @@ const navItems: Array<{ id: NavTab; label: string }> = [
       >
         <div class="icon-wrap">
           <Shield v-if="item.id === 'security'" :size="compact ? 23 : 28" />
-          <LayoutGrid v-else-if="item.id === 'zones'" :size="compact ? 23 : 28" />
+          <Radio v-else-if="item.id === 'zones'" :size="compact ? 23 : 28" />
           <Home v-else-if="item.id === 'smart_home'" :size="compact ? 23 : 28" />
           <History v-else :size="compact ? 23 : 28" />
           <span v-if="item.id === 'zones' && zoneIssueCount > 0" class="badge">
@@ -120,20 +120,20 @@ const navItems: Array<{ id: NavTab; label: string }> = [
 
 <style scoped>
 .rail {
-  width: 104px;
+  width: 120px;
   background: var(--bg-rail);
   border-right: 1px solid var(--border-subtle);
   display: flex;
   flex-direction: column;
   align-items: center;
-  padding: 16px 10px 18px;
+  padding: 16px 12px 18px;
   gap: 14px;
   flex-shrink: 0;
 }
 
 .rail.compact {
-  width: 80px;
-  padding: 10px 6px 12px;
+  width: 92px;
+  padding: 10px 8px 12px;
   gap: 8px;
 }
 

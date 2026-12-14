@@ -30,6 +30,8 @@ CONF_SOUND_CHIME = "sound_chime"
 CONF_CHIME_SENSORS = "chime_sensors"
 CONF_SOUND_TAP_CLICKS = "sound_tap_clicks"
 CONF_SOUND_ARM_BLOCKED = "sound_arm_blocked"
+CONF_SOUND_ARMED_DISARMED = "sound_armed_disarmed"
+CONF_SOUND_QUIET_MODES = "sound_quiet_modes"
 
 DAYDREAM_OFF = "off"
 DAYDREAM_ALL_DAY = "all_day"
@@ -75,5 +77,6 @@ DEFAULT_SOUND_DELAY = "classic_beep"
 DEFAULT_SOUND_CHIME = "two_tone"
 DEFAULT_SOUND_TAP_CLICKS = True
 DEFAULT_SOUND_ARM_BLOCKED = True
+DEFAULT_SOUND_ARMED_DISARMED = True
 
 PLATFORMS = ["button", "number", "switch", "sensor"]

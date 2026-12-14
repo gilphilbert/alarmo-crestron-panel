@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue';
-import { Unplug } from 'lucide-vue-next';
+import { AlertTriangle, Unplug } from 'lucide-vue-next';
 import SidebarRail from './components/SidebarRail.vue';
 import TopBar from './components/TopBar.vue';
 import SecurityView from './components/SecurityView.vue';
@@ -23,8 +23,10 @@ import type {
   ZoneSensor,
 } from './types/alarmo';
 import {
+  playArmedTone,
   playAttentionTone,
   playDelayBeep,
+  playDisarmedTone,
   playDoorChime,
   playTapClick,
   unlockPanelAudio,
@@ -44,6 +46,7 @@ const backend: AlarmBackend =
     ? new HaWebSocketBackend(haPanelId, haPanelToken)
     : mockBackend!;
 const snapshot = backend.snapshot;
+const duplicatePanelWarning = backend.duplicatePanelWarning ?? ref(null);
 
 const viewportWidth = ref(typeof window !== 'undefined' ? window.innerWidth : 1024);
 const viewportHeight = ref(typeof window !== 'undefined' ? window.innerHeight : 600);
@@ -100,6 +103,8 @@ const defaultSoundConfig: PanelSoundConfig = {
   chimeSensors: [],
   tapClicks: true,
   armBlocked: true,
+  armedDisarmed: true,
+  quietModes: [],
 };
 
 const effectiveSounds = computed<PanelSoundConfig>(() => {
@@ -351,11 +356,61 @@ watch(
   },
 );
 
+function activeModeFromState(
+  state: string,
+  targetMode: ArmMode | null,
+): ArmMode | null {
+  if (state === 'arming') return targetMode;
+  if (state === 'armed_away') return 'away';
+  if (state === 'armed_home') return 'home';
+  if (state === 'armed_night') return 'night';
+  if (state === 'armed_vacation') return 'vacation';
+  if (state === 'armed_custom_bypass') return 'custom';
+  return null;
+}
+
+function isQuietMode(mode: ArmMode | null): boolean {
+  if (!mode) return false;
+  return Boolean(effectiveSounds.value.quietModes?.includes(mode));
+}
+
 watch(
   [() => snapshot.value.state, () => snapshot.value.delaySecondsRemaining],
   ([state, rem]) => {
     if ((state === 'arming' || state === 'pending') && rem > 0) {
-      playDelayBeep(effectiveSounds.value.delay, rem <= 5);
+      const mode = activeModeFromState(state, snapshot.value.targetMode);
+      if (!isQuietMode(mode)) {
+        playDelayBeep(effectiveSounds.value.delay, rem <= 5);
+      }
+    }
+  },
+);
+
+let lastAudioState: string | null = null;
+let lastAudioMode: ArmMode | null = null;
+
+watch(
+  () => snapshot.value.state,
+  (nextState) => {
+    const nextMode = activeModeFromState(nextState, snapshot.value.targetMode);
+    if (lastAudioState !== null && nextState !== lastAudioState) {
+      const enabled = effectiveSounds.value.armedDisarmed !== false;
+      if (enabled && nextState.startsWith('armed_') && !isQuietMode(nextMode)) {
+        playArmedTone();
+      } else if (
+        enabled &&
+        nextState === 'disarmed' &&
+        lastAudioState !== 'disarmed' &&
+        !isQuietMode(lastAudioMode)
+      ) {
+        playDisarmedTone();
+      }
+    }
+    lastAudioState = nextState;
+    if (nextMode) {
+      lastAudioMode = nextMode;
+    } else if (nextState === 'disarmed') {
+      lastAudioMode = null;
     }
   },
 );
@@ -507,6 +562,35 @@ function acknowledgeSystemAlert(): void {
         :sensors="activeSystemAlert.sensors"
         @acknowledge="acknowledgeSystemAlert"
       />
+
+      <div
+        v-if="duplicatePanelWarning"
+        class="dup-overlay"
+        role="alertdialog"
+        aria-modal="true"
+      >
+        <div class="dup-card">
+          <div class="dup-badge">
+            <AlertTriangle :size="26" />
+          </div>
+          <h2>Duplicate Panel URL</h2>
+          <p>
+            Another device ({{ duplicatePanelWarning.existingIp }}) is already connected using
+            the URL for <strong>{{ duplicatePanelWarning.panelId }}</strong>.
+          </p>
+          <p class="dup-hint">
+            Each physical panel needs its own Panel entry and unique URL in Home Assistant so SSH
+            controls (brightness, light bar, reboot) work reliably.
+          </p>
+          <button
+            type="button"
+            class="dup-btn"
+            @click="duplicatePanelWarning = null"
+          >
+            Dismiss
+          </button>
+        </div>
+      </div>
 
       <DaydreamOverlay
         v-if="isDaydreaming && snapshot.connected"
@@ -677,5 +761,67 @@ function acknowledgeSystemAlert(): void {
   font-size: 13px;
   font-weight: 600;
   color: var(--text-primary);
+}
+
+.dup-overlay {
+  position: absolute;
+  inset: 0;
+  background: rgba(5, 8, 12, 0.78);
+  backdrop-filter: blur(8px);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  z-index: 85;
+  padding: 24px;
+}
+
+.dup-card {
+  width: 420px;
+  max-width: 100%;
+  background: var(--bg-elevated);
+  border-radius: 20px;
+  padding: 24px;
+  text-align: center;
+  box-shadow: 0 24px 60px rgba(0, 0, 0, 0.35);
+}
+
+.dup-badge {
+  width: 48px;
+  height: 48px;
+  border-radius: 14px;
+  background: rgba(245, 158, 11, 0.16);
+  color: var(--accent-amber);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  margin: 0 auto 12px;
+}
+
+.dup-card h2 {
+  font-size: 19px;
+  font-weight: 600;
+  color: var(--text-primary);
+}
+
+.dup-card p {
+  font-size: 13px;
+  color: var(--text-secondary);
+  margin-top: 8px;
+  line-height: 1.45;
+}
+
+.dup-hint {
+  color: var(--text-muted);
+}
+
+.dup-btn {
+  margin-top: 18px;
+  width: 100%;
+  padding: 12px;
+  border-radius: 12px;
+  background: var(--accent-amber);
+  color: #090d13;
+  font-size: 14px;
+  font-weight: 600;
 }
 </style>

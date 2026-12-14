@@ -33,7 +33,9 @@
           "sound_chime": "Door chime sound",
           "chime_sensors": "Doors/sensors that chime when opened (empty = all doors/windows)",
           "sound_tap_clicks": "Play subtle click sound on button taps",
-          "sound_arm_blocked": "Play attention sound when arming is blocked"
+          "sound_arm_blocked": "Play attention sound when arming is blocked",
+          "sound_armed_disarmed": "Play confirmation sound when armed or disarmed",
+          "sound_quiet_modes": "Disable delay & arm/disarm sounds in modes (e.g. Night)"
         }
       },
       "panel": {
@@ -96,7 +98,9 @@
           "sound_chime": "Door chime sound",
           "chime_sensors": "Doors/sensors that chime when opened (empty = all doors/windows)",
           "sound_tap_clicks": "Play subtle click sound on button taps",
-          "sound_arm_blocked": "Play attention sound when arming is blocked"
+          "sound_arm_blocked": "Play attention sound when arming is blocked",
+          "sound_armed_disarmed": "Play confirmation sound when armed or disarmed",
+          "sound_quiet_modes": "Disable delay & arm/disarm sounds in modes (e.g. Night)"
         }
       },
       "panel_options": {
@@ -128,7 +132,9 @@
           "sound_chime": "Door chime sound",
           "chime_sensors": "Doors/sensors that chime when opened (empty = all doors/windows)",
           "sound_tap_clicks": "Play subtle click sound on button taps",
-          "sound_arm_blocked": "Play attention sound when arming is blocked"
+          "sound_arm_blocked": "Play attention sound when arming is blocked",
+          "sound_armed_disarmed": "Play confirmation sound when armed or disarmed",
+          "sound_quiet_modes": "Disable delay & arm/disarm sounds in modes (e.g. Night)"
         }
       }
     }

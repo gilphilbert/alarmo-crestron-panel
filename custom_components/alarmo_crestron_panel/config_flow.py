@@ -51,8 +51,10 @@ from .const import (
     CONF_SHOW_PANIC,
     CONF_SMART_HOME_ENTITIES,
     CONF_SOUND_ARM_BLOCKED,
+    CONF_SOUND_ARMED_DISARMED,
     CONF_SOUND_CHIME,
     CONF_SOUND_DELAY,
+    CONF_SOUND_QUIET_MODES,
     CONF_SOUND_TAP_CLICKS,
     CONF_SSH_ENABLED,
     CONF_SSH_KEY,
@@ -76,6 +78,7 @@ from .const import (
     DEFAULT_LIGHTBAR_LOW_BAT,
     DEFAULT_LIGHTBAR_TRIGGERED,
     DEFAULT_SOUND_ARM_BLOCKED,
+    DEFAULT_SOUND_ARMED_DISARMED,
     DEFAULT_SOUND_CHIME,
     DEFAULT_SOUND_DELAY,
     DEFAULT_SOUND_TAP_CLICKS,
@@ -106,6 +109,14 @@ _SOUND_CHIME_OPTIONS = [
     {"value": "soft_bell", "label": "Soft Bell"},
     {"value": "triple_chime", "label": "Triple Chime"},
     {"value": "off", "label": "Off"},
+]
+
+_SOUND_QUIET_MODE_OPTIONS = [
+    {"value": "away", "label": "Away"},
+    {"value": "home", "label": "Home"},
+    {"value": "night", "label": "Night"},
+    {"value": "vacation", "label": "Vacation"},
+    {"value": "custom", "label": "Custom"},
 ]
 
 _LEGACY_LIGHTBAR_MAP = {
@@ -293,6 +304,20 @@ def _hub_schema(defaults: dict[str, Any], hass: HomeAssistant | None = None) -> 
                 CONF_SOUND_ARM_BLOCKED,
                 default=defaults.get(CONF_SOUND_ARM_BLOCKED, DEFAULT_SOUND_ARM_BLOCKED),
             ): selector.BooleanSelector(),
+            vol.Required(
+                CONF_SOUND_ARMED_DISARMED,
+                default=defaults.get(CONF_SOUND_ARMED_DISARMED, DEFAULT_SOUND_ARMED_DISARMED),
+            ): selector.BooleanSelector(),
+            vol.Optional(
+                CONF_SOUND_QUIET_MODES,
+                default=defaults.get(CONF_SOUND_QUIET_MODES, []),
+            ): selector.SelectSelector(
+                selector.SelectSelectorConfig(
+                    options=_SOUND_QUIET_MODE_OPTIONS,
+                    multiple=True,
+                    mode=selector.SelectSelectorMode.DROPDOWN,
+                )
+            ),
         }
     )
 

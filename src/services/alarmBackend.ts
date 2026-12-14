@@ -1,8 +1,15 @@
 import type { Ref } from 'vue';
 import type { AlarmoSnapshot, ArmMode, ArmOptions, ServiceResult } from '../types/alarmo';
 
+export interface DuplicatePanelWarning {
+  panelId: string;
+  existingIp: string;
+  clientIp?: string;
+}
+
 export interface AlarmBackend {
   snapshot: Ref<AlarmoSnapshot>;
+  duplicatePanelWarning?: Ref<DuplicatePanelWarning | null>;
   arm(mode: ArmMode, options?: ArmOptions): Promise<ServiceResult>;
   disarm(code?: string): Promise<ServiceResult>;
   triggerPanic(): Promise<void>;

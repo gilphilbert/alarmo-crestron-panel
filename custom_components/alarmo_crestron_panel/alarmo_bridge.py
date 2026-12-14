@@ -26,6 +26,7 @@ from homeassistant.helpers import (
 )
 from homeassistant.helpers.device_registry import DeviceInfo
 from homeassistant.helpers.event import async_track_state_change_event
+from homeassistant.helpers.storage import Store
 from homeassistant.util import dt as dt_util
 
 from .const import (
@@ -58,8 +59,10 @@ from .const import (
     CONF_SHOW_PANIC,
     CONF_SMART_HOME_ENTITIES,
     CONF_SOUND_ARM_BLOCKED,
+    CONF_SOUND_ARMED_DISARMED,
     CONF_SOUND_CHIME,
     CONF_SOUND_DELAY,
+    CONF_SOUND_QUIET_MODES,
     CONF_SOUND_TAP_CLICKS,
     CONF_SSH_ENABLED,
     DAYDREAM_ALL_DAY,
@@ -79,6 +82,7 @@ from .const import (
     DEFAULT_LIGHTBAR_LOW_BAT,
     DEFAULT_LIGHTBAR_TRIGGERED,
     DEFAULT_SOUND_ARM_BLOCKED,
+    DEFAULT_SOUND_ARMED_DISARMED,
     DEFAULT_SOUND_CHIME,
     DEFAULT_SOUND_DELAY,
     DEFAULT_SOUND_TAP_CLICKS,
@@ -179,6 +183,7 @@ class AlarmoPanelCoordinator:
         self.hub_entry = hub_entry
         self.panels: dict[str, dict[str, Any]] = {}
         self.websockets: dict[str, set[web.WebSocketResponse]] = {}
+        self.ws_ips: dict[web.WebSocketResponse, str] = {}
         self._unsub_listeners: list[Any] = []
         self._unsub_ha_started: Any | None = None
         self._alarmo_storage_sensors: dict[str, dict[str, Any]] = {}
@@ -186,6 +191,9 @@ class AlarmoPanelCoordinator:
         self._battery_map: dict[str, str] = {}
         self._tamper_map: dict[str, str] = {}
         self._activity: list[dict[str, Any]] = []
+        self._activity_store: Store[list[dict[str, Any]]] = Store(
+            hass, 1, f"{DOMAIN}_activity_{hub_entry.entry_id}"
+        )
         self._chime_enabled = True
         self._last_alarm_state: str | None = None
         self._last_triggered_by: str | None = None
@@ -220,6 +228,14 @@ class AlarmoPanelCoordinator:
         self._frontend_version = await self.hass.async_add_executor_job(
             self._compute_frontend_version
         )
+        try:
+            stored_activity = await self._activity_store.async_load()
+            if isinstance(stored_activity, list):
+                self._activity = [
+                    item for item in stored_activity[:50] if isinstance(item, dict)
+                ]
+        except Exception as err:  # noqa: BLE001
+            _LOGGER.debug("Could not load stored activity: %s", err)
         await self._async_load_alarmo_storage()
         self._rebuild_device_maps()
         self._register_listeners()
@@ -543,6 +559,7 @@ class AlarmoPanelCoordinator:
             },
         )
         self._activity = self._activity[:50]
+        self._activity_store.async_delay_save(lambda: self._activity, 2.0)
 
     def _is_daydream_window_active(self) -> bool:
         mode = self.hub_cfg.get(CONF_DAYDREAM_MODE, DAYDREAM_NIGHT_ONLY)
@@ -755,6 +772,8 @@ class AlarmoPanelCoordinator:
                     "chimeSensors": list(chime_sensors) if isinstance(chime_sensors, list) else [],
                     "tapClicks": bool(cfg.get(CONF_SOUND_TAP_CLICKS, DEFAULT_SOUND_TAP_CLICKS)),
                     "armBlocked": bool(cfg.get(CONF_SOUND_ARM_BLOCKED, DEFAULT_SOUND_ARM_BLOCKED)),
+                    "armedDisarmed": bool(cfg.get(CONF_SOUND_ARMED_DISARMED, DEFAULT_SOUND_ARMED_DISARMED)),
+                    "quietModes": list(cfg.get(CONF_SOUND_QUIET_MODES, []) or []),
                 },
             },
         }
@@ -1020,21 +1039,47 @@ class AlarmoPanelWsView(HomeAssistantView):
         if entry.data.get(CONF_PANEL_TOKEN) != token:
             raise web.HTTPUnauthorized(text="Invalid panel token")
 
-        coordinator.update_panel_ip_if_changed(panel_id, request.remote)
+        remote_ip = request.remote or ""
+        ws_set = coordinator.websockets.setdefault(panel_id, set())
+        existing_ips = {
+            coordinator.ws_ips.get(existing_ws)
+            for existing_ws in ws_set
+            if not existing_ws.closed and coordinator.ws_ips.get(existing_ws)
+        }
+        conflict_ips = sorted(ip for ip in existing_ips if remote_ip and ip != remote_ip)
 
-        cfg = {**entry.data, **entry.options}
-        if cfg.get(CONF_SSH_ENABLED) and cfg.get(CONF_HAS_LIGHTBAR):
-            coordinator.hass.async_create_task(
-                coordinator._async_init_lightbar(panel_id)
+        if conflict_ips:
+            _LOGGER.warning(
+                "Duplicate connection for panel %s from %s; already connected from %s",
+                panel_id,
+                remote_ip,
+                ", ".join(conflict_ips),
             )
+        else:
+            coordinator.update_panel_ip_if_changed(panel_id, remote_ip)
+            cfg = {**entry.data, **entry.options}
+            if cfg.get(CONF_SSH_ENABLED) and cfg.get(CONF_HAS_LIGHTBAR):
+                coordinator.hass.async_create_task(
+                    coordinator._async_init_lightbar(panel_id)
+                )
 
         ws = web.WebSocketResponse(heartbeat=30)
         await ws.prepare(request)
 
-        ws_set = coordinator.websockets.setdefault(panel_id, set())
         ws_set.add(ws)
+        if remote_ip:
+            coordinator.ws_ips[ws] = remote_ip
 
         try:
+            if conflict_ips:
+                await ws.send_json(
+                    {
+                        "type": "duplicate_panel",
+                        "panelId": panel_id,
+                        "existingIp": conflict_ips[0],
+                        "clientIp": remote_ip,
+                    }
+                )
             await ws.send_json(
                 {"type": "snapshot", "data": coordinator.build_snapshot(panel_id)}
             )
@@ -1054,6 +1099,7 @@ class AlarmoPanelWsView(HomeAssistantView):
                     break
         finally:
             ws_set.discard(ws)
+            coordinator.ws_ips.pop(ws, None)
 
         return ws
 

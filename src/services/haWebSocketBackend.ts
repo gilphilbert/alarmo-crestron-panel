@@ -1,5 +1,5 @@
 import { ref } from 'vue';
-import type { AlarmBackend } from './alarmBackend';
+import type { AlarmBackend, DuplicatePanelWarning } from './alarmBackend';
 import { syncHaClock } from '../utils/haClock';
 import type {
   AlarmoSnapshot,
@@ -26,6 +26,7 @@ export class HaWebSocketBackend implements AlarmBackend {
     connected: false,
   });
 
+  public duplicatePanelWarning = ref<DuplicatePanelWarning | null>(null);
   private ws: WebSocket | null = null;
   private reconnectTimer: number | null = null;
   private countdownTimer: number | null = null;
@@ -85,6 +86,12 @@ export class HaWebSocketBackend implements AlarmBackend {
           }
           syncHaClock(snap.panelConfig?.serverTimeMs, snap.panelConfig?.serverTzOffsetMin);
           this.snapshot.value = snap;
+        } else if (msg.type === 'duplicate_panel' && msg.existingIp) {
+          this.duplicatePanelWarning.value = {
+            panelId: String(msg.panelId || this.panelId),
+            existingIp: String(msg.existingIp),
+            clientIp: msg.clientIp ? String(msg.clientIp) : undefined,
+          };
         } else if (msg.type === 'result' && typeof msg.id === 'number') {
           const resolver = this.pendingRequests.get(msg.id);
           if (resolver) {

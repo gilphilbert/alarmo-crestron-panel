@@ -74,6 +74,8 @@ export interface PanelSoundConfig {
   chimeSensors: string[];
   tapClicks: boolean;
   armBlocked: boolean;
+  armedDisarmed?: boolean;
+  quietModes?: ArmMode[];
 }
 
 export interface PanelConfig {
