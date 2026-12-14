@@ -170,6 +170,21 @@ class CrestronSshClient:
             ]
         )
 
+    async def set_auto_brightness(
+        self, min_level: int = 30, max_level: int = 100
+    ) -> bool:
+        """Restore Crestron-managed automatic LCD brightness (never FRAMEWORK)."""
+        lo = max(1, min(100, int(min_level)))
+        hi = max(lo, min(100, int(max_level)))
+        return await self.run_commands(
+            [
+                "AUTOBRIGHTNESS CRESTRON",
+                f"AUTOBRIGHTNESS LCDLO {lo}",
+                f"AUTOBRIGHTNESS LCDHI {hi}",
+                "AUTOBRIGHTNESS LCDON",
+            ]
+        )
+
     async def set_standby(self, standby: bool) -> bool:
         """Put panel display into standby or wake it."""
         cmd = "STANDBY on" if standby else "STANDBY off"

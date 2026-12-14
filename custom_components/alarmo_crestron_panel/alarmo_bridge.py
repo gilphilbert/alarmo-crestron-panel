@@ -539,13 +539,15 @@ class AlarmoPanelCoordinator:
             if new_state in ("pending", "triggered"):
                 target = int(src.get(CONF_BRIGHTNESS_URGENT, DEFAULT_BRIGHTNESS_URGENT))
                 await ssh.set_standby(False)
-                await ssh.set_brightness(target)
+                if target >= 100:
+                    await ssh.set_auto_brightness(100, 100)
+                else:
+                    await ssh.set_brightness(target)
             elif new_state == "armed_night":
                 target = int(src.get(CONF_BRIGHTNESS_NIGHT, DEFAULT_BRIGHTNESS_NIGHT))
                 await ssh.set_brightness(target)
-            elif new_state == "disarmed":
-                target = int(src.get(CONF_BRIGHTNESS_IDLE, DEFAULT_BRIGHTNESS_IDLE))
-                await ssh.set_brightness(target)
+            else:
+                await ssh.set_auto_brightness()
 
     def _record_activity(self, entry_type: str, title: str, detail: str) -> None:
         self._activity.insert(
