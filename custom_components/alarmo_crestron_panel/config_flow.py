@@ -25,6 +25,7 @@ from .const import (
     CONF_BRIGHTNESS_IDLE,
     CONF_BRIGHTNESS_NIGHT,
     CONF_BRIGHTNESS_URGENT,
+    CONF_CHIME_SENSORS,
     CONF_DAYDREAM_END,
     CONF_DAYDREAM_MODE,
     CONF_DAYDREAM_START,
@@ -49,6 +50,10 @@ from .const import (
     CONF_PANEL_TOKEN,
     CONF_SHOW_PANIC,
     CONF_SMART_HOME_ENTITIES,
+    CONF_SOUND_ARM_BLOCKED,
+    CONF_SOUND_CHIME,
+    CONF_SOUND_DELAY,
+    CONF_SOUND_TAP_CLICKS,
     CONF_SSH_ENABLED,
     CONF_SSH_KEY,
     CONF_SSH_PASSWORD,
@@ -70,6 +75,10 @@ from .const import (
     DEFAULT_LIGHTBAR_EXIT,
     DEFAULT_LIGHTBAR_LOW_BAT,
     DEFAULT_LIGHTBAR_TRIGGERED,
+    DEFAULT_SOUND_ARM_BLOCKED,
+    DEFAULT_SOUND_CHIME,
+    DEFAULT_SOUND_DELAY,
+    DEFAULT_SOUND_TAP_CLICKS,
     DEFAULT_SSH_PORT,
     DOMAIN,
     ENTRY_TYPE_HUB,
@@ -82,6 +91,20 @@ _LIGHTBAR_COLOR_OPTIONS = [
     {"value": "steady_amber", "label": "Steady amber"},
     {"value": "steady_red", "label": "Steady red"},
     {"value": "steady_blue", "label": "Steady blue"},
+    {"value": "off", "label": "Off"},
+]
+
+_SOUND_DELAY_OPTIONS = [
+    {"value": "classic_beep", "label": "Classic Alarm Beep"},
+    {"value": "soft_pulse", "label": "Soft Pulse"},
+    {"value": "double_chirp", "label": "Double Chirp"},
+    {"value": "off", "label": "Off"},
+]
+
+_SOUND_CHIME_OPTIONS = [
+    {"value": "two_tone", "label": "Two-Tone Door Chime"},
+    {"value": "soft_bell", "label": "Soft Bell"},
+    {"value": "triple_chime", "label": "Triple Chime"},
     {"value": "off", "label": "Off"},
 ]
 
@@ -238,6 +261,38 @@ def _hub_schema(defaults: dict[str, Any], hass: HomeAssistant | None = None) -> 
                     mode=selector.SelectSelectorMode.DROPDOWN,
                 )
             ),
+            vol.Optional(
+                CONF_SOUND_DELAY,
+                default=defaults.get(CONF_SOUND_DELAY, DEFAULT_SOUND_DELAY),
+            ): selector.SelectSelector(
+                selector.SelectSelectorConfig(
+                    options=_SOUND_DELAY_OPTIONS,
+                    mode=selector.SelectSelectorMode.DROPDOWN,
+                )
+            ),
+            vol.Optional(
+                CONF_SOUND_CHIME,
+                default=defaults.get(CONF_SOUND_CHIME, DEFAULT_SOUND_CHIME),
+            ): selector.SelectSelector(
+                selector.SelectSelectorConfig(
+                    options=_SOUND_CHIME_OPTIONS,
+                    mode=selector.SelectSelectorMode.DROPDOWN,
+                )
+            ),
+            vol.Optional(
+                CONF_CHIME_SENSORS,
+                default=defaults.get(CONF_CHIME_SENSORS, []),
+            ): selector.EntitySelector(
+                selector.EntitySelectorConfig(domain="binary_sensor", multiple=True)
+            ),
+            vol.Required(
+                CONF_SOUND_TAP_CLICKS,
+                default=defaults.get(CONF_SOUND_TAP_CLICKS, DEFAULT_SOUND_TAP_CLICKS),
+            ): selector.BooleanSelector(),
+            vol.Required(
+                CONF_SOUND_ARM_BLOCKED,
+                default=defaults.get(CONF_SOUND_ARM_BLOCKED, DEFAULT_SOUND_ARM_BLOCKED),
+            ): selector.BooleanSelector(),
         }
     )
 
@@ -289,6 +344,12 @@ def _panel_schema(defaults: dict[str, Any], include_override: bool = False) -> v
         vol.Optional(
             CONF_ENTRY_SENSORS,
             default=defaults.get(CONF_ENTRY_SENSORS, []),
+        ): selector.EntitySelector(
+            selector.EntitySelectorConfig(domain="binary_sensor", multiple=True)
+        ),
+        vol.Optional(
+            CONF_CHIME_SENSORS,
+            default=defaults.get(CONF_CHIME_SENSORS, []),
         ): selector.EntitySelector(
             selector.EntitySelectorConfig(domain="binary_sensor", multiple=True)
         ),

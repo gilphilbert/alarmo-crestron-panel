@@ -7,7 +7,6 @@ import {
   Radar,
   BatteryLow,
   BatteryFull,
-  ShieldOff,
   ShieldAlert,
   Flame,
   AlertTriangle,
@@ -19,11 +18,7 @@ const props = defineProps<{
   compact?: boolean;
 }>();
 
-const emit = defineEmits<{
-  (e: 'toggle-bypass', entityId: string): void;
-}>();
-
-type FilterMode = 'all' | 'issues' | 'battery' | 'bypassed';
+type FilterMode = 'all' | 'issues' | 'battery';
 const filter = ref<FilterMode>('all');
 
 const isZoneIssue = (s: ZoneSensor) => s.isOpen || s.unavailable || s.tamper;
@@ -32,7 +27,6 @@ const counts = computed(() => ({
   all: props.sensors.length,
   issues: props.sensors.filter(isZoneIssue).length,
   battery: props.sensors.filter((s) => s.batteryLevel !== null && s.batteryLevel < 20).length,
-  bypassed: props.sensors.filter((s) => s.bypassed).length,
 }));
 
 function sensorStateLabel(s: ZoneSensor): string {
@@ -55,18 +49,43 @@ const filteredSensors = computed(() => {
       return props.sensors.filter(isZoneIssue);
     case 'battery':
       return props.sensors.filter((s) => s.batteryLevel !== null && s.batteryLevel < 20);
-    case 'bypassed':
-      return props.sensors.filter((s) => s.bypassed);
     default:
       return props.sensors;
   }
+});
+
+const hasMultipleAlarmoAreas = computed(() => {
+  const areas = new Set(
+    props.sensors.map((s) => s.alarmoArea).filter((a): a is string => Boolean(a)),
+  );
+  return areas.size > 1;
+});
+
+const groupedSensors = computed(() => {
+  if (!hasMultipleAlarmoAreas.value) {
+    return [{ name: null as string | null, sensors: filteredSensors.value }];
+  }
+  const groups = new Map<string, ZoneSensor[]>();
+  for (const sensor of filteredSensors.value) {
+    const key = sensor.alarmoArea || 'Other';
+    const list = groups.get(key);
+    if (list) {
+      list.push(sensor);
+    } else {
+      groups.set(key, [sensor]);
+    }
+  }
+  return Array.from(groups.entries()).map(([name, sensors]) => ({
+    name: name as string | null,
+    sensors,
+  }));
 });
 </script>
 
 <template>
   <div class="zones-view" :class="{ compact }">
     <div class="zones-header">
-      <h2>Zones & Sensors</h2>
+      <h2>Sensors</h2>
       <div class="filter-pills">
         <button
           type="button"
@@ -92,20 +111,19 @@ const filteredSensors = computed(() => {
         >
           Low Battery ({{ counts.battery }})
         </button>
-        <button
-          type="button"
-          class="filter-pill"
-          :class="{ active: filter === 'bypassed' }"
-          @click="filter = 'bypassed'"
-        >
-          Bypassed ({{ counts.bypassed }})
-        </button>
       </div>
     </div>
 
-    <div class="zones-grid">
-      <div
-        v-for="sensor in filteredSensors"
+    <div class="zones-scroll">
+      <div v-if="filteredSensors.length === 0" class="empty-state">
+        No sensors match this filter.
+      </div>
+
+      <section v-for="group in groupedSensors" :key="group.name ?? 'all'" class="area-group">
+        <h3 v-if="group.name" class="alarmo-area-heading">{{ group.name }}</h3>
+        <div class="zones-grid">
+          <div
+            v-for="sensor in group.sensors"
         :key="sensor.entityId"
         class="zone-card"
         :class="{
@@ -191,20 +209,10 @@ const filteredSensors = computed(() => {
           </div>
         </div>
 
-        <button
-          type="button"
-          class="bypass-btn"
-          :class="{ active: sensor.bypassed }"
-          @click="emit('toggle-bypass', sensor.entityId)"
-        >
-          <ShieldOff :size="14" />
-          <span>{{ sensor.bypassed ? 'Bypassed' : 'Bypass' }}</span>
-        </button>
+        <span v-if="sensor.bypassed" class="bypassed-badge">Bypassed</span>
       </div>
-
-      <div v-if="filteredSensors.length === 0" class="empty-state">
-        No sensors match this filter.
-      </div>
+        </div>
+      </section>
     </div>
   </div>
 </template>
@@ -266,15 +274,39 @@ const filteredSensors = computed(() => {
   color: var(--accent-amber);
 }
 
-.zones-grid {
+.zones-scroll {
   flex: 1;
   min-height: 0;
   overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+  padding-right: 4px;
+}
+
+.compact .zones-scroll {
+  gap: 12px;
+}
+
+.area-group {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.alarmo-area-heading {
+  font-size: 13px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: var(--text-secondary);
+}
+
+.zones-grid {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 12px;
   align-content: start;
-  padding-right: 4px;
 }
 
 .compact .zones-grid {
@@ -364,22 +396,14 @@ const filteredSensors = computed(() => {
   color: var(--accent-emerald);
 }
 
-.bypass-btn {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  padding: 7px 11px;
-  border-radius: 10px;
-  font-size: 12px;
+.bypassed-badge {
+  padding: 5px 10px;
+  border-radius: 999px;
+  font-size: 11px;
   font-weight: 600;
-  background: rgba(255, 255, 255, 0.05);
-  color: var(--text-secondary);
-  flex-shrink: 0;
-}
-
-.bypass-btn.active {
-  background: rgba(var(--ha-blue-rgb), 0.18);
+  background: rgba(var(--ha-blue-rgb), 0.16);
   color: var(--ha-blue);
+  flex-shrink: 0;
 }
 
 .empty-state {

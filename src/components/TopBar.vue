@@ -98,7 +98,7 @@ const bellSeverity = computed<'ok' | 'warn' | 'critical'>(() => {
           <div class="popover-header">
             <span>System Health</span>
             <button type="button" class="link-btn" @click="showAlertsPopover = false; emit('open-zones')">
-              View Zones
+              View Sensors
             </button>
           </div>
 
@@ -120,7 +120,7 @@ const bellSeverity = computed<'ok' | 'warn' | 'critical'>(() => {
               <strong>{{ s.batteryLevel }}%</strong>
             </li>
             <li v-for="s in openSensors" :key="'open-' + s.entityId" class="popover-item info">
-              <span>{{ s.deviceClass === 'motion' || s.deviceClass === 'occupancy' || s.deviceClass === 'presence' ? 'Activity' : 'Zone active' }}: {{ s.name }}</span>
+              <span>{{ s.deviceClass === 'motion' || s.deviceClass === 'occupancy' || s.deviceClass === 'presence' ? 'Activity' : 'Sensor active' }}: {{ s.name }}</span>
               <span>{{ s.area }}</span>
             </li>
           </ul>

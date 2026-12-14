@@ -28,7 +28,12 @@
           "lightbar_entry_pattern": "Light bar: entry delay pattern",
           "lightbar_triggered_pattern": "Light bar: triggered pattern",
           "lightbar_bypass_pattern": "Light bar: open/offline bypass prompt",
-          "lightbar_low_battery_pattern": "Light bar: low battery alert"
+          "lightbar_low_battery_pattern": "Light bar: low battery alert",
+          "sound_delay": "Entry / exit delay beep sound",
+          "sound_chime": "Door chime sound",
+          "chime_sensors": "Doors/sensors that chime when opened (empty = all doors/windows)",
+          "sound_tap_clicks": "Play subtle click sound on button taps",
+          "sound_arm_blocked": "Play attention sound when arming is blocked"
         }
       },
       "panel": {
@@ -45,6 +50,7 @@
           "has_lightbar": "Panel has Crestron USB light bar (TSW-760-LB / 770-LB)",
           "lightbar_brightness": "Light bar max brightness (%)",
           "entry_sensors": "Entry sensors that auto-open PIN on this panel (empty = all)",
+          "chime_sensors": "Doors/sensors that chime on this panel (empty = use Hub setting)",
           "panel_theme": "Panel theme"
         }
       },
@@ -85,7 +91,12 @@
           "lightbar_entry_pattern": "Light bar: entry delay pattern",
           "lightbar_triggered_pattern": "Light bar: triggered pattern",
           "lightbar_bypass_pattern": "Light bar: open/offline bypass prompt",
-          "lightbar_low_battery_pattern": "Light bar: low battery alert"
+          "lightbar_low_battery_pattern": "Light bar: low battery alert",
+          "sound_delay": "Entry / exit delay beep sound",
+          "sound_chime": "Door chime sound",
+          "chime_sensors": "Doors/sensors that chime when opened (empty = all doors/windows)",
+          "sound_tap_clicks": "Play subtle click sound on button taps",
+          "sound_arm_blocked": "Play attention sound when arming is blocked"
         }
       },
       "panel_options": {
@@ -102,6 +113,7 @@
           "has_lightbar": "Panel has Crestron USB light bar (TSW-760-LB / 770-LB)",
           "lightbar_brightness": "Light bar max brightness (%)",
           "entry_sensors": "Entry sensors that auto-open PIN on this panel (empty = all)",
+          "chime_sensors": "Doors/sensors that chime on this panel (empty = use Hub setting)",
           "panel_theme": "Panel theme",
           "override_brightness": "Override global brightness presets for this panel",
           "brightness_idle": "Idle brightness (%)",
@@ -111,7 +123,12 @@
           "lightbar_entry_pattern": "Light bar: entry delay pattern",
           "lightbar_triggered_pattern": "Light bar: triggered pattern",
           "lightbar_bypass_pattern": "Light bar: open/offline bypass prompt",
-          "lightbar_low_battery_pattern": "Light bar: low battery alert"
+          "lightbar_low_battery_pattern": "Light bar: low battery alert",
+          "sound_delay": "Entry / exit delay beep sound",
+          "sound_chime": "Door chime sound",
+          "chime_sensors": "Doors/sensors that chime when opened (empty = all doors/windows)",
+          "sound_tap_clicks": "Play subtle click sound on button taps",
+          "sound_arm_blocked": "Play attention sound when arming is blocked"
         }
       }
     }

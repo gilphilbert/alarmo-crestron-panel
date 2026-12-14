@@ -25,6 +25,11 @@ CONF_DAYDREAM_END = "daydream_end_time"
 CONF_BRIGHTNESS_IDLE = "brightness_idle"
 CONF_BRIGHTNESS_NIGHT = "brightness_night"
 CONF_BRIGHTNESS_URGENT = "brightness_urgent"
+CONF_SOUND_DELAY = "sound_delay"
+CONF_SOUND_CHIME = "sound_chime"
+CONF_CHIME_SENSORS = "chime_sensors"
+CONF_SOUND_TAP_CLICKS = "sound_tap_clicks"
+CONF_SOUND_ARM_BLOCKED = "sound_arm_blocked"
 
 DAYDREAM_OFF = "off"
 DAYDREAM_ALL_DAY = "all_day"
@@ -66,5 +71,9 @@ DEFAULT_DAYDREAM_END = "07:00:00"
 DEFAULT_BRIGHTNESS_IDLE = 70
 DEFAULT_BRIGHTNESS_NIGHT = 10
 DEFAULT_BRIGHTNESS_URGENT = 100
+DEFAULT_SOUND_DELAY = "classic_beep"
+DEFAULT_SOUND_CHIME = "two_tone"
+DEFAULT_SOUND_TAP_CLICKS = True
+DEFAULT_SOUND_ARM_BLOCKED = True
 
 PLATFORMS = ["button", "number", "switch", "sensor"]

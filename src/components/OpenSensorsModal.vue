@@ -41,7 +41,7 @@ function onBackdropClick(e: MouseEvent): void {
         <AlertTriangle :size="26" />
       </div>
 
-      <h3>Zone Issues Detected</h3>
+      <h3>Open Sensors Detected</h3>
       <p class="desc">
         Cannot arm {{ mode === 'home' ? 'Home' : mode }} while these sensors are active or offline:
       </p>

@@ -33,6 +33,7 @@ from .const import (
     CONF_BRIGHTNESS_IDLE,
     CONF_BRIGHTNESS_NIGHT,
     CONF_BRIGHTNESS_URGENT,
+    CONF_CHIME_SENSORS,
     CONF_DAYDREAM_END,
     CONF_DAYDREAM_MODE,
     CONF_DAYDREAM_START,
@@ -56,6 +57,10 @@ from .const import (
     CONF_PANEL_TOKEN,
     CONF_SHOW_PANIC,
     CONF_SMART_HOME_ENTITIES,
+    CONF_SOUND_ARM_BLOCKED,
+    CONF_SOUND_CHIME,
+    CONF_SOUND_DELAY,
+    CONF_SOUND_TAP_CLICKS,
     CONF_SSH_ENABLED,
     DAYDREAM_ALL_DAY,
     DAYDREAM_NIGHT_ONLY,
@@ -73,6 +78,10 @@ from .const import (
     DEFAULT_LIGHTBAR_EXIT,
     DEFAULT_LIGHTBAR_LOW_BAT,
     DEFAULT_LIGHTBAR_TRIGGERED,
+    DEFAULT_SOUND_ARM_BLOCKED,
+    DEFAULT_SOUND_CHIME,
+    DEFAULT_SOUND_DELAY,
+    DEFAULT_SOUND_TAP_CLICKS,
     DOMAIN,
     ENTRY_TYPE_PANEL,
     BOOTSTRAP_URL_PATH,
@@ -173,6 +182,7 @@ class AlarmoPanelCoordinator:
         self._unsub_listeners: list[Any] = []
         self._unsub_ha_started: Any | None = None
         self._alarmo_storage_sensors: dict[str, dict[str, Any]] = {}
+        self._alarmo_storage_areas: dict[str, str] = {}
         self._battery_map: dict[str, str] = {}
         self._tamper_map: dict[str, str] = {}
         self._activity: list[dict[str, Any]] = []
@@ -302,6 +312,18 @@ class AlarmoPanelCoordinator:
         if isinstance(alarmo_data, dict):
             coord = alarmo_data.get("coordinator")
             store = getattr(coord, "store", None) if coord else None
+            if store and hasattr(store, "async_get_areas"):
+                try:
+                    live_areas = store.async_get_areas()
+                    if isinstance(live_areas, dict):
+                        self._alarmo_storage_areas = {
+                            str(aid): str(meta.get("name") or aid)
+                            for aid, meta in live_areas.items()
+                            if isinstance(meta, dict)
+                        }
+                except Exception as err:  # noqa: BLE001
+                    _LOGGER.debug("Could not read live Alarmo areas: %s", err)
+
             if store and hasattr(store, "async_get_sensors"):
                 try:
                     live_sensors = store.async_get_sensors()
@@ -321,6 +343,21 @@ class AlarmoPanelCoordinator:
 
         try:
             raw = await self.hass.async_add_executor_job(_read)
+            areas_raw = raw.get("data", {}).get("areas", {})
+            parsed_areas: dict[str, str] = {}
+            if isinstance(areas_raw, dict):
+                for aid, val in areas_raw.items():
+                    if isinstance(val, dict):
+                        parsed_areas[str(aid)] = str(val.get("name") or aid)
+            elif isinstance(areas_raw, list):
+                for item in areas_raw:
+                    if isinstance(item, dict) and item.get("area_id"):
+                        parsed_areas[str(item["area_id"])] = str(
+                            item.get("name") or item["area_id"]
+                        )
+            if parsed_areas:
+                self._alarmo_storage_areas = parsed_areas
+
             sensors = raw.get("data", {}).get("sensors", {})
             parsed: dict[str, dict[str, Any]] = {}
             if isinstance(sensors, dict):
@@ -601,12 +638,19 @@ class AlarmoPanelCoordinator:
 
             raw_modes = storage_meta.get("modes", ALL_MODES)
             mapped_modes = [m.replace("armed_", "") for m in raw_modes]
+            alarmo_area_id = storage_meta.get("area")
+            alarmo_area = (
+                self._alarmo_storage_areas.get(str(alarmo_area_id))
+                if alarmo_area_id is not None
+                else None
+            )
 
             sensors.append(
                 {
                     "entityId": eid,
                     "name": (st.name if st else eid),
                     "area": area_name,
+                    "alarmoArea": alarmo_area,
                     "deviceClass": dev_class if dev_class in VALID_DEVICE_CLASSES else "door",
                     "isOpen": is_open,
                     "bypassed": eid in bypassed_set,
@@ -665,6 +709,7 @@ class AlarmoPanelCoordinator:
         panel_entry = self.panels.get(panel_id, {}).get("entry")
         panel_cfg = {**panel_entry.data, **panel_entry.options} if panel_entry else {}
         entry_sensors = panel_cfg.get(CONF_ENTRY_SENSORS, [])
+        chime_sensors = panel_cfg.get(CONF_CHIME_SENSORS) or cfg.get(CONF_CHIME_SENSORS, [])
         hub_theme = str(cfg.get(CONF_PANEL_THEME, "dark"))
         panel_theme = str(panel_cfg.get(CONF_PANEL_THEME, "inherit"))
         effective_theme = hub_theme if panel_theme == "inherit" else panel_theme
@@ -704,6 +749,13 @@ class AlarmoPanelCoordinator:
                 "frontendVersion": self._frontend_version,
                 "serverTimeMs": int(now_local.timestamp() * 1000),
                 "serverTzOffsetMin": tz_offset_min,
+                "sounds": {
+                    "delay": str(cfg.get(CONF_SOUND_DELAY, DEFAULT_SOUND_DELAY)),
+                    "chime": str(cfg.get(CONF_SOUND_CHIME, DEFAULT_SOUND_CHIME)),
+                    "chimeSensors": list(chime_sensors) if isinstance(chime_sensors, list) else [],
+                    "tapClicks": bool(cfg.get(CONF_SOUND_TAP_CLICKS, DEFAULT_SOUND_TAP_CLICKS)),
+                    "armBlocked": bool(cfg.get(CONF_SOUND_ARM_BLOCKED, DEFAULT_SOUND_ARM_BLOCKED)),
+                },
             },
         }
 

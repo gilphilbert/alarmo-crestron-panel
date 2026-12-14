@@ -14,7 +14,21 @@ import DaydreamOverlay from './components/DaydreamOverlay.vue';
 import { MockAlarmoBackend } from './services/mockAlarmoBackend';
 import { HaWebSocketBackend } from './services/haWebSocketBackend';
 import type { AlarmBackend } from './services/alarmBackend';
-import type { ArmMode, NavTab, PanelResolution, PanelTheme, ZoneSensor } from './types/alarmo';
+import type {
+  ArmMode,
+  NavTab,
+  PanelResolution,
+  PanelSoundConfig,
+  PanelTheme,
+  ZoneSensor,
+} from './types/alarmo';
+import {
+  playAttentionTone,
+  playDelayBeep,
+  playDoorChime,
+  playTapClick,
+  unlockPanelAudio,
+} from './utils/panelAudio';
 
 const urlParams = new URLSearchParams(window.location.search);
 const haPanelId = urlParams.get('panel');
@@ -79,6 +93,31 @@ const effectiveWifi = computed<boolean | null>(() => {
   }
   return simWifi.value;
 });
+
+const defaultSoundConfig: PanelSoundConfig = {
+  delay: 'classic_beep',
+  chime: 'two_tone',
+  chimeSensors: [],
+  tapClicks: true,
+  armBlocked: true,
+};
+
+const effectiveSounds = computed<PanelSoundConfig>(() => {
+  if (!isSimulatorMode && snapshot.value.panelConfig?.sounds) {
+    return snapshot.value.panelConfig.sounds;
+  }
+  return defaultSoundConfig;
+});
+
+function handlePanelPointerDown(e: PointerEvent): void {
+  resetIdleTimer();
+  unlockPanelAudio();
+  if (!effectiveSounds.value.tapClicks) return;
+  const target = e.target as HTMLElement | null;
+  if (target?.closest('button:not(:disabled)')) {
+    playTapClick();
+  }
+}
 const isDaydreaming = ref(false);
 const simDaydreamTimeoutSec = ref(0);
 let idleTimer: number | null = null;
@@ -196,12 +235,18 @@ async function attemptArm(mode: ArmMode, code?: string, forceBypass = false): Pr
   }
 
   if (result.reason === 'invalid_code') {
+    if (effectiveSounds.value.armBlocked) {
+      playAttentionTone();
+    }
     pinModal.value.error = result.message || 'Incorrect PIN';
     pinClearSeq.value += 1;
     return;
   }
 
   if (result.reason === 'open_sensors' && result.openSensors) {
+    if (effectiveSounds.value.armBlocked) {
+      playAttentionTone();
+    }
     pinModal.value.open = false;
     openSensorsPrompt.value = {
       open: true,
@@ -258,6 +303,62 @@ function handleToggleLowBattery(entityId: string, current: number | null): void 
   const next = current >= 20 ? 15 : current >= 10 ? 8 : 88;
   mockBackend.setSensorBattery(entityId, next);
 }
+
+const prevSensorOpen = new Map<string, boolean>();
+let sensorAudioInitialized = false;
+
+watch(
+  () => snapshot.value.sensors.map((s) => `${s.entityId}:${s.isOpen ? 1 : 0}`).join('|'),
+  () => {
+    const sensors = snapshot.value.sensors;
+    if (sensors.length === 0) return;
+
+    if (!sensorAudioInitialized) {
+      for (const s of sensors) {
+        prevSensorOpen.set(s.entityId, s.isOpen);
+      }
+      sensorAudioInitialized = true;
+      return;
+    }
+
+    let openedForChime = false;
+    const configuredChime = effectiveSounds.value.chimeSensors;
+    for (const s of sensors) {
+      const wasOpen = prevSensorOpen.get(s.entityId) ?? false;
+      prevSensorOpen.set(s.entityId, s.isOpen);
+      if (!wasOpen && s.isOpen) {
+        const isMonitored =
+          configuredChime.length > 0
+            ? configuredChime.includes(s.entityId)
+            : s.deviceClass === 'door' ||
+              s.deviceClass === 'window' ||
+              s.deviceClass === 'garage_door' ||
+              s.deviceClass === 'opening';
+        if (isMonitored) {
+          openedForChime = true;
+        }
+      }
+    }
+
+    if (
+      openedForChime &&
+      snapshot.value.state === 'disarmed' &&
+      snapshot.value.chimeEnabled &&
+      effectiveSounds.value.chime !== 'off'
+    ) {
+      playDoorChime(effectiveSounds.value.chime);
+    }
+  },
+);
+
+watch(
+  [() => snapshot.value.state, () => snapshot.value.delaySecondsRemaining],
+  ([state, rem]) => {
+    if ((state === 'arming' || state === 'pending') && rem > 0) {
+      playDelayBeep(effectiveSounds.value.delay, rem <= 5);
+    }
+  },
+);
 
 const ackedTamperIds = ref<Set<string>>(new Set());
 const ackedBatteryIds = ref<Set<string>>(new Set());
@@ -331,7 +432,7 @@ function acknowledgeSystemAlert(): void {
     <div
       class="panel-frame"
       :class="[`res-${resolution}`, `theme-${effectiveTheme}`]"
-      @pointerdown="resetIdleTimer"
+      @pointerdown="handlePanelPointerDown"
     >
       <SidebarRail
         :active-tab="activeTab"
@@ -376,7 +477,6 @@ function acknowledgeSystemAlert(): void {
           v-else-if="activeTab === 'zones'"
           :sensors="snapshot.sensors"
           :compact="isCompact"
-          @toggle-bypass="backend.toggleBypass($event)"
         />
 
         <SmartHomeView

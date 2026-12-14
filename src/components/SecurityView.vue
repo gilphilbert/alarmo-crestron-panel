@@ -55,7 +55,7 @@ const isDisarmed = computed(() => props.snapshot.state === 'disarmed');
 const ringTone = computed<'emerald' | 'amber' | 'red'>(() => {
   switch (props.snapshot.state) {
     case 'disarmed':
-      return zoneIssueCount.value > 0 ? 'amber' : 'emerald';
+      return offlineCount.value > 0 ? 'amber' : 'emerald';
     case 'arming':
     case 'pending':
       return 'amber';
@@ -104,11 +104,8 @@ const statusSubtitle = computed(() => {
     return s.triggeredBy ? `Triggered by ${s.triggeredBy}` : 'Alarm siren active';
   }
   if (s.state === 'disarmed') {
-    if (zoneIssueCount.value > 0) {
-      const parts: string[] = [];
-      if (openCount.value > 0) parts.push(`${openCount.value} open`);
-      if (offlineCount.value > 0) parts.push(`${offlineCount.value} offline`);
-      return parts.join(' · ');
+    if (offlineCount.value > 0) {
+      return `${offlineCount.value} offline`;
     }
     return 'System ready';
   }
@@ -121,7 +118,7 @@ const summaryParts = computed(() => {
   const ready = total - zoneIssueCount.value;
   if (zoneIssueCount.value === 0) {
     if (props.snapshot.state !== 'disarmed') {
-      parts.push(`${ready}/${total} zones secure`);
+      parts.push(`${ready}/${total} sensors secure`);
     }
   } else {
     if (openCount.value > 0) parts.push(`${openCount.value} open`);
@@ -144,7 +141,7 @@ const ringProgress = computed(() => {
 const statusPillText = computed(() => {
   const state = props.snapshot.state;
   if (state === 'disarmed') {
-    return zoneIssueCount.value > 0 ? 'Attention Needed' : 'System Ready';
+    return offlineCount.value > 0 ? 'Attention Needed' : 'System Ready';
   }
   if (state === 'arming') return 'Arming';
   if (state === 'pending') return 'Entry Delay';
@@ -155,42 +152,36 @@ const statusPillText = computed(() => {
 const allModes: Array<{
   id: ArmMode;
   title: string;
-  subtitle: string;
   activeState: AlarmoSnapshot['state'];
   tone: 'red' | 'blue' | 'purple' | 'teal' | 'amber';
 }> = [
   {
     id: 'away',
     title: 'Away',
-    subtitle: 'Full perimeter & interior',
     activeState: 'armed_away',
     tone: 'red',
   },
   {
     id: 'home',
     title: 'Home',
-    subtitle: 'Perimeter sensors only',
     activeState: 'armed_home',
     tone: 'blue',
   },
   {
     id: 'night',
     title: 'Night',
-    subtitle: 'Bedtime perimeter lock',
     activeState: 'armed_night',
     tone: 'purple',
   },
   {
     id: 'vacation',
     title: 'Vacation',
-    subtitle: 'Long-term away mode',
     activeState: 'armed_vacation',
     tone: 'teal',
   },
   {
     id: 'custom',
     title: 'Custom',
-    subtitle: 'Custom zone profile',
     activeState: 'armed_custom_bypass',
     tone: 'amber',
   },
@@ -264,9 +255,9 @@ const resolvedPinTitle = computed(() =>
         </div>
 
         <div class="status-emblem">
-          <ShieldCheck v-if="isDisarmed && zoneIssueCount === 0" :size="compact ? 38 : 44" class="status-icon" />
+          <ShieldCheck v-if="isDisarmed && offlineCount === 0" :size="compact ? 38 : 44" class="status-icon" />
           <ShieldAlert
-            v-else-if="snapshot.state === 'triggered' || zoneIssueCount > 0 || snapshot.state === 'pending'"
+            v-else-if="snapshot.state === 'triggered' || offlineCount > 0 || snapshot.state === 'pending'"
             :size="compact ? 38 : 44"
             class="status-icon"
           />
@@ -370,7 +361,6 @@ const resolvedPinTitle = computed(() =>
                 {{ snapshot.state === 'arming' ? 'Arming' : 'Active' }}
               </span>
             </div>
-            <span class="mode-subtitle">{{ mode.subtitle }}</span>
           </div>
 
           <span class="arm-pill">

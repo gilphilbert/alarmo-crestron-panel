@@ -53,9 +53,9 @@ onUnmounted(stopHold);
 
 const navItems: Array<{ id: NavTab; label: string }> = [
   { id: 'security', label: 'Security' },
-  { id: 'zones', label: 'Zones' },
-  { id: 'smart_home', label: 'Smart Home' },
+  { id: 'zones', label: 'Sensors' },
   { id: 'activity', label: 'Activity' },
+  { id: 'smart_home', label: 'Smart Home' },
 ];
 </script>
 
@@ -140,8 +140,6 @@ const navItems: Array<{ id: NavTab; label: string }> = [
 .brand {
   width: 44px;
   height: 44px;
-  border-radius: 13px;
-  background: rgba(var(--ha-blue-rgb), 0.12);
   color: var(--ha-blue);
   display: flex;
   align-items: center;
@@ -152,19 +150,18 @@ const navItems: Array<{ id: NavTab; label: string }> = [
 .compact .brand {
   width: 36px;
   height: 36px;
-  border-radius: 11px;
   margin-bottom: 0;
 }
 
 .brand-svg {
-  width: 24px;
-  height: 24px;
+  width: 28px;
+  height: 28px;
   display: block;
 }
 
 .compact .brand-svg {
-  width: 20px;
-  height: 20px;
+  width: 23px;
+  height: 23px;
 }
 
 .nav-list {

@@ -37,6 +37,7 @@ export interface ZoneSensor {
   entityId: string;
   name: string;
   area: string;
+  alarmoArea?: string | null;
   deviceClass: SensorDeviceClass;
   isOpen: boolean;
   bypassed: boolean;
@@ -63,6 +64,18 @@ export interface ActivityEntry {
   detail: string;
 }
 
+export type SoundDelayStyle = 'classic_beep' | 'soft_pulse' | 'double_chirp' | 'off';
+
+export type SoundChimeStyle = 'two_tone' | 'soft_bell' | 'triple_chime' | 'off';
+
+export interface PanelSoundConfig {
+  delay: SoundDelayStyle;
+  chime: SoundChimeStyle;
+  chimeSensors: string[];
+  tapClicks: boolean;
+  armBlocked: boolean;
+}
+
 export interface PanelConfig {
   daydreamActive: boolean;
   daydreamTimeoutSec: number;
@@ -72,6 +85,7 @@ export interface PanelConfig {
   frontendVersion?: string;
   serverTimeMs?: number;
   serverTzOffsetMin?: number;
+  sounds?: PanelSoundConfig;
 }
 
 export interface AlarmoSnapshot {
