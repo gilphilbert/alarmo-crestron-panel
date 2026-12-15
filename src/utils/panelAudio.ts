@@ -62,7 +62,7 @@ function scheduleTone(
 export function playTapClick(): void {
   const ctx = getAudioContext();
   if (!ctx) return;
-  scheduleTone(ctx, 900, 0, 0.022, 0.06, 'triangle', 420);
+  scheduleTone(audioCtx, 1000, 0, 0.01, 0.15, 'sine', 100);
 }
 
 /** Entry / exit delay countdown beep. */

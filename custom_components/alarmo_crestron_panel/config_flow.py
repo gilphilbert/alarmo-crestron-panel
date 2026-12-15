@@ -90,10 +90,10 @@ from .const import (
 
 
 _LIGHTBAR_COLOR_OPTIONS = [
-    {"value": "steady_green", "label": "Steady green"},
-    {"value": "steady_amber", "label": "Steady amber"},
-    {"value": "steady_red", "label": "Steady red"},
-    {"value": "steady_blue", "label": "Steady blue"},
+    {"value": "steady_green", "label": "Green"},
+    {"value": "steady_amber", "label": "Amber"},
+    {"value": "steady_red", "label": "Red"},
+    {"value": "steady_blue", "label": "Blue"},
     {"value": "off", "label": "Off"},
 ]
 
@@ -175,8 +175,8 @@ def _hub_schema(defaults: dict[str, Any], hass: HomeAssistant | None = None) -> 
             ): selector.SelectSelector(
                 selector.SelectSelectorConfig(
                     options=[
-                        {"value": "dark", "label": "Dark (black panels)"},
-                        {"value": "light", "label": "Light (white panels)"},
+                        {"value": "dark", "label": "Dark"},
+                        {"value": "light", "label": "Light"},
                     ],
                     mode=selector.SelectSelectorMode.DROPDOWN,
                 )
@@ -188,9 +188,9 @@ def _hub_schema(defaults: dict[str, Any], hass: HomeAssistant | None = None) -> 
                 selector.SelectSelectorConfig(
                     options=[
                         {"value": DAYDREAM_OFF, "label": "Off"},
-                        {"value": DAYDREAM_ALL_DAY, "label": "All day"},
-                        {"value": DAYDREAM_NIGHT_ONLY, "label": "Night only (custom hours)"},
-                        {"value": DAYDREAM_SUN, "label": "Follow sun (dusk to dawn)"},
+                        {"value": DAYDREAM_ALL_DAY, "label": "On"},
+                        {"value": DAYDREAM_NIGHT_ONLY, "label": "Custom hours"},
+                        {"value": DAYDREAM_SUN, "label": "Dusk to dawn"},
                     ],
                     mode=selector.SelectSelectorMode.DROPDOWN,
                 )
@@ -384,9 +384,9 @@ def _panel_schema(defaults: dict[str, Any], include_override: bool = False) -> v
         ): selector.SelectSelector(
             selector.SelectSelectorConfig(
                 options=[
-                    {"value": "inherit", "label": "Use Hub default"},
-                    {"value": "dark", "label": "Dark (black panel)"},
-                    {"value": "light", "label": "Light (white panel)"},
+                    {"value": "inherit", "label": "Inherit"},
+                    {"value": "dark", "label": "Dark"},
+                    {"value": "light", "label": "Light"},
                 ],
                 mode=selector.SelectSelectorMode.DROPDOWN,
             )
@@ -461,7 +461,7 @@ class AlarmoCrestronConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
                     vol.Required("setup_type", default=ENTRY_TYPE_PANEL): selector.SelectSelector(
                         selector.SelectSelectorConfig(
                             options=[
-                                {"value": ENTRY_TYPE_PANEL, "label": "Add Crestron TSW Panel"},
+                                {"value": ENTRY_TYPE_PANEL, "label": "Add Crestron Panel"},
                             ],
                             mode=selector.SelectSelectorMode.LIST,
                         )
