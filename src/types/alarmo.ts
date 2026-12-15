@@ -87,6 +87,8 @@ export interface PanelConfig {
   frontendVersion?: string;
   serverTimeMs?: number;
   serverTzOffsetMin?: number;
+  lightbarPattern?: string;
+  lightbarBrightness?: number;
   sounds?: PanelSoundConfig;
 }
 

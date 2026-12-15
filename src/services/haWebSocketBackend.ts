@@ -27,6 +27,7 @@ export class HaWebSocketBackend implements AlarmBackend {
   });
 
   public duplicatePanelWarning = ref<DuplicatePanelWarning | null>(null);
+  public wakeSignal = ref(0);
   private ws: WebSocket | null = null;
   private reconnectTimer: number | null = null;
   private countdownTimer: number | null = null;
@@ -51,6 +52,9 @@ export class HaWebSocketBackend implements AlarmBackend {
   private buildWsUrl(): string {
     const proto = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
     const q = new URLSearchParams({ panel: this.panelId, token: this.token });
+    if (new URLSearchParams(window.location.search).get('ch5') === '1') {
+      q.set('ch5', '1');
+    }
     return `${proto}//${window.location.host}/api/alarmo_crestron_panel/ws?${q.toString()}`;
   }
 
@@ -92,6 +96,8 @@ export class HaWebSocketBackend implements AlarmBackend {
             existingIp: String(msg.existingIp),
             clientIp: msg.clientIp ? String(msg.clientIp) : undefined,
           };
+        } else if (msg.type === 'wake_daydream') {
+          this.wakeSignal.value += 1;
         } else if (msg.type === 'result' && typeof msg.id === 'number') {
           const resolver = this.pendingRequests.get(msg.id);
           if (resolver) {

@@ -5,10 +5,11 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
-    "build": "vue-tsc --noEmit && vite build",
+    "build": "vue-tsc --noEmit && vite build && cp node_modules/@crestron/ch5-crcomlib/build_bundles/umd/cr-com-lib.js custom_components/alarmo_crestron_panel/frontend/cr-com-lib.js",
     "preview": "vite preview"
   },
   "dependencies": {
+    "@crestron/ch5-crcomlib": "^99.0.448",
     "@fontsource/inter": "^5.3.2",
     "lucide-vue-next": "^0.468.0",
     "vue": "^3.5.13"

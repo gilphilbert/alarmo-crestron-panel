@@ -115,8 +115,11 @@ async def async_unload_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     if entry_type == ENTRY_TYPE_PANEL:
         unload_ok = await hass.config_entries.async_unload_platforms(entry, PLATFORMS)
         panel_id = entry.data.get(CONF_PANEL_ID)
-        domain_data.get("panel_clients", {}).pop(panel_id, None)
-        domain_data.get("pending_panels", {}).pop(panel_id, None)
+        panel_info = domain_data.get("panel_clients", {}).pop(panel_id, None)
+        pending_info = domain_data.get("pending_panels", {}).pop(panel_id, None)
+        ssh_obj = (panel_info or pending_info or {}).get("ssh")
+        if ssh_obj and hasattr(ssh_obj, "close"):
+            await ssh_obj.close()
         coordinator = domain_data.get("coordinator")
         if coordinator and panel_id:
             coordinator.unregister_panel(panel_id)

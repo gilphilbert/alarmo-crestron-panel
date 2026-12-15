@@ -11,7 +11,7 @@ from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 from homeassistant.helpers.network import get_url
 
-from .alarmo_bridge import build_bootstrap_zip, build_panel_device_info
+from .alarmo_bridge import async_build_bootstrap_zip, build_panel_device_info
 from .const import (
     CONF_ENTRY_TYPE,
     CONF_PANEL_ID,
@@ -32,27 +32,47 @@ async def async_setup_entry(
         return
 
     cfg = {**entry.data, **entry.options}
-    if not cfg.get(CONF_SSH_ENABLED):
-        return
-
     panel_id = entry.data[CONF_PANEL_ID]
     model = str(entry.data.get(CONF_PANEL_MODEL, "")).upper()
-    domain_data = hass.data[DOMAIN]
-    panel_info = domain_data.get("panel_clients", {}).get(panel_id) or domain_data["coordinator"].panels[panel_id]
-    ssh = panel_info["ssh"]
 
-    entities: list[ButtonEntity] = [CrestronRebootButton(entry, panel_id, ssh)]
+    entities: list[ButtonEntity] = [CrestronExitDaydreamButton(hass, entry, panel_id)]
 
-    if model.startswith("TSS-"):
-        # TSS scheduling panels lock out UserProject/.ch5z deployment; remove any stale button entity.
-        ent_reg = er.async_get(hass)
-        stale_eid = ent_reg.async_get_entity_id("button", DOMAIN, f"{panel_id}_provision_boot")
-        if stale_eid:
-            ent_reg.async_remove(stale_eid)
-    else:
-        entities.append(CrestronProvisionButton(hass, entry, panel_id, ssh))
+    if cfg.get(CONF_SSH_ENABLED):
+        domain_data = hass.data[DOMAIN]
+        panel_info = domain_data.get("panel_clients", {}).get(panel_id) or domain_data["coordinator"].panels[panel_id]
+        ssh = panel_info["ssh"]
+
+        entities.append(CrestronRebootButton(entry, panel_id, ssh))
+
+        if model.startswith("TSS-"):
+            # TSS scheduling panels lock out UserProject/.ch5z deployment; remove any stale button entity.
+            ent_reg = er.async_get(hass)
+            stale_eid = ent_reg.async_get_entity_id("button", DOMAIN, f"{panel_id}_provision_boot")
+            if stale_eid:
+                ent_reg.async_remove(stale_eid)
+        else:
+            entities.append(CrestronProvisionButton(hass, entry, panel_id, ssh))
 
     async_add_entities(entities)
+
+
+class CrestronExitDaydreamButton(ButtonEntity):
+    """Wakes the panel out of Daydream (and display standby if SSH is enabled)."""
+
+    _attr_has_entity_name = True
+    _attr_name = "Exit Daydream"
+    _attr_icon = "mdi:monitor-eye"
+
+    def __init__(self, hass: HomeAssistant, entry: ConfigEntry, panel_id: str) -> None:
+        self._hass = hass
+        self._panel_id = panel_id
+        self._attr_unique_id = f"{panel_id}_exit_daydream"
+        self._attr_device_info = build_panel_device_info(entry)
+
+    async def async_press(self) -> None:
+        coordinator = self._hass.data.get(DOMAIN, {}).get("coordinator")
+        if coordinator:
+            await coordinator.async_wake_panel(self._panel_id)
 
 
 class CrestronRebootButton(ButtonEntity):
@@ -97,7 +117,7 @@ class CrestronProvisionButton(ButtonEntity):
     async def async_press(self) -> None:
         base_url = get_url(self._hass, prefer_external=False)
         token = self._entry.data.get(CONF_PANEL_TOKEN, "")
-        zip_bytes = build_bootstrap_zip(base_url, self._panel_id, token)
+        zip_bytes = await async_build_bootstrap_zip(self._hass, base_url, self._panel_id, token)
         ok = await self._ssh.provision_user_project(zip_bytes)  # type: ignore[attr-defined]
         if not ok:
             err = getattr(self._ssh, "last_error", None) or "SSH deployment failed"

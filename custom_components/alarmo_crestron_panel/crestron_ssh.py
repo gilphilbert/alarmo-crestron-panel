@@ -54,6 +54,9 @@ class CrestronSshClient:
         self.config = config
         self._lock = asyncio.Lock()
         self._asyncssh: Any | None = None
+        self._conn: Any | None = None
+        self._proc: Any | None = None
+        self._connected_target: tuple[str, int, str] | None = None
         self.last_error: str | None = None
 
     async def _get_asyncssh(self) -> Any:
@@ -68,6 +71,8 @@ class CrestronSshClient:
             "username": self.config.username,
             "known_hosts": None,
             "login_timeout": login_timeout,
+            "keepalive_interval": 20,
+            "keepalive_count_max": 3,
         }
         if self.config.private_key.strip():
             connect_kwargs["client_keys"] = [asyncssh.import_private_key(self.config.private_key)]
@@ -75,10 +80,63 @@ class CrestronSshClient:
             connect_kwargs["password"] = self.config.password
         return connect_kwargs
 
+    async def _close_session_locked(self) -> None:
+        proc = self._proc
+        conn = self._conn
+        self._proc = None
+        self._conn = None
+        self._connected_target = None
+        if proc is not None:
+            try:
+                proc.close()
+            except Exception:  # noqa: BLE001
+                pass
+        if conn is not None:
+            try:
+                conn.close()
+                await asyncio.wait_for(conn.wait_closed(), timeout=1.0)
+            except Exception:  # noqa: BLE001
+                pass
+
+    async def close(self) -> None:
+        """Close any persistent SSH session."""
+        async with self._lock:
+            await self._close_session_locked()
+
+    async def _ensure_session_locked(self, asyncssh: Any, login_timeout: float = 8.0) -> Any:
+        target = (self.config.host, self.config.port, self.config.username)
+        if (
+            self._conn is not None
+            and self._proc is not None
+            and self._connected_target == target
+            and getattr(self._proc, "returncode", None) is None
+        ):
+            return self._proc
+
+        await self._close_session_locked()
+        connect_kwargs = self._build_connect_kwargs(asyncssh, login_timeout=login_timeout)
+        conn = await asyncssh.connect(**connect_kwargs)
+        try:
+            proc = await conn.create_process(
+                term_type="vt100",
+                encoding="utf-8",
+                errors="ignore",
+            )
+            # Consume initial banner / prompt (e.g. "TSS-7 Control Console\nTSS-7>")
+            await _read_until_prompt(proc.stdout, timeout=3.0)
+        except Exception:
+            conn.close()
+            raise
+
+        self._conn = conn
+        self._proc = proc
+        self._connected_target = target
+        return proc
+
     async def _exec_console(
         self, commands: list[str], login_timeout: float = 8.0, cmd_timeout: float = 4.0
     ) -> list[tuple[str, str]] | None:
-        """Run commands in Crestron's interactive Text Console PTY shell."""
+        """Run commands in Crestron's persistent interactive Text Console PTY shell."""
         if not self.config.host:
             return None
 
@@ -89,35 +147,26 @@ class CrestronSshClient:
             _LOGGER.warning("asyncssh is not installed; skipping SSH command")
             return None
 
-        connect_kwargs = self._build_connect_kwargs(asyncssh, login_timeout=login_timeout)
         results: list[tuple[str, str]] = []
+        is_reboot = any(cmd.strip().lower() == "reboot" for cmd in commands)
 
         async with self._lock:
             for attempt in range(2):
                 try:
                     results.clear()
-                    async with asyncssh.connect(**connect_kwargs) as conn:
-                        async with conn.create_process(
-                            term_type="vt100",
-                            encoding="utf-8",
-                            errors="ignore",
-                        ) as proc:
-                            # Consume initial banner / prompt (e.g. "TSS-7 Control Console\nTSS-7>")
-                            await _read_until_prompt(proc.stdout, timeout=3.0)
-                            for cmd in commands:
-                                proc.stdin.write(f"{cmd}\r\n")
-                                await proc.stdin.drain()
-                                out = await _read_until_prompt(proc.stdout, timeout=cmd_timeout)
-                                results.append((cmd, out))
-                            try:
-                                proc.stdin.write("bye\r\n")
-                                await proc.stdin.drain()
-                            except Exception:  # noqa: BLE001
-                                pass
-                    # Brief pause so Crestron's embedded SSH daemon finishes closing the slot
-                    await asyncio.sleep(0.15)
+                    proc = await self._ensure_session_locked(asyncssh, login_timeout=login_timeout)
+                    for cmd in commands:
+                        proc.stdin.write(f"{cmd}\r\n")
+                        await proc.stdin.drain()
+                        out = await _read_until_prompt(proc.stdout, timeout=cmd_timeout)
+                        if not out and getattr(proc, "returncode", None) is not None:
+                            raise ConnectionResetError("Crestron SSH console closed")
+                        results.append((cmd, out))
+                    if is_reboot:
+                        await self._close_session_locked()
                     return results
                 except ConnectionRefusedError as err:
+                    await self._close_session_locked()
                     if attempt == 0:
                         _LOGGER.debug(
                             "SSH connection refused on %s:%s, retrying in 1s",
@@ -135,6 +184,15 @@ class CrestronSshClient:
                     )
                     return None
                 except Exception as err:  # noqa: BLE001
+                    await self._close_session_locked()
+                    if attempt == 0:
+                        _LOGGER.debug(
+                            "Crestron SSH session reset on %s:%s (%s), reconnecting",
+                            self.config.host,
+                            self.config.port,
+                            err,
+                        )
+                        continue
                     self.last_error = f"{type(err).__name__}: {err}"
                     _LOGGER.warning(
                         "Crestron SSH command failed on %s:%s: %s",
@@ -315,6 +373,7 @@ class CrestronSshClient:
         connect_kwargs = self._build_connect_kwargs(asyncssh, login_timeout=8.0)
 
         async with self._lock:
+            await self._close_session_locked()
             try:
                 _LOGGER.info(
                     "Provisioning Crestron UserProject on %s:%s (%d bytes)",

@@ -198,6 +198,7 @@ class AlarmoPanelCoordinator:
         self._last_alarm_state: str | None = None
         self._last_triggered_by: str | None = None
         self._panel_dialogs: dict[str, str] = {}
+        self._panel_ch5: dict[str, bool] = {}
         self._panel_wifi: dict[str, bool | None] = {}
         self._lightbar_tasks: dict[str, asyncio.Task[Any]] = {}
         self._lightbar_patterns: dict[str, str] = {}
@@ -768,6 +769,14 @@ class AlarmoPanelCoordinator:
                 "frontendVersion": self._frontend_version,
                 "serverTimeMs": int(now_local.timestamp() * 1000),
                 "serverTzOffsetMin": tz_offset_min,
+                "lightbarPattern": (
+                    self._desired_lightbar_pattern(panel_id)
+                    if panel_cfg.get(CONF_HAS_LIGHTBAR)
+                    else "off"
+                ),
+                "lightbarBrightness": int(
+                    panel_cfg.get(CONF_LIGHTBAR_BRIGHTNESS, DEFAULT_LIGHTBAR_BRIGHTNESS)
+                ),
                 "sounds": {
                     "delay": str(cfg.get(CONF_SOUND_DELAY, DEFAULT_SOUND_DELAY)),
                     "chime": str(cfg.get(CONF_SOUND_CHIME, DEFAULT_SOUND_CHIME)),
@@ -801,6 +810,27 @@ class AlarmoPanelCoordinator:
                     await ws.send_json(payload)
                 except Exception:  # noqa: BLE001
                     ws_set.discard(ws)
+
+    async def async_wake_panel(self, panel_id: str) -> None:
+        """Send wake_daydream to a panel's WebSocket(s) and wake standby if SSH is enabled."""
+        ws_set = self.websockets.get(panel_id, set())
+        dead: list[web.WebSocketResponse] = []
+        for ws in list(ws_set):
+            try:
+                await ws.send_json({"type": "wake_daydream"})
+            except Exception:  # noqa: BLE001
+                dead.append(ws)
+        for ws in dead:
+            ws_set.discard(ws)
+
+        info = self.panels.get(panel_id)
+        if not info:
+            return
+        entry: ConfigEntry = info["entry"]
+        cfg = {**entry.data, **entry.options}
+        ssh = info.get("ssh")
+        if ssh and cfg.get(CONF_SSH_ENABLED):
+            await ssh.set_standby(False)
 
     async def handle_ws_command(self, panel_id: str, msg: dict[str, Any]) -> dict[str, Any]:
         """Handle an action command sent from a panel WebSocket."""
@@ -941,6 +971,8 @@ class AlarmoPanelCoordinator:
         ssh = info.get("ssh")
         if not ssh or not cfg.get(CONF_SSH_ENABLED) or not cfg.get(CONF_HAS_LIGHTBAR):
             return
+        if self._panel_ch5.get(panel_id):
+            return
 
         pattern = self._desired_lightbar_pattern(panel_id)
         if self._lightbar_patterns.get(panel_id) == pattern:
@@ -1071,6 +1103,7 @@ class AlarmoPanelWsView(HomeAssistantView):
         ws_set.add(ws)
         if remote_ip:
             coordinator.ws_ips[ws] = remote_ip
+        coordinator._panel_ch5[panel_id] = request.query.get("ch5") == "1"
 
         try:
             if conflict_ips:
@@ -1144,13 +1177,98 @@ class AlarmoPanelIndexView(HomeAssistantView):
         )
 
 
-def build_bootstrap_zip(base_url: str, panel_id: str, token: str) -> bytes:
-    """Build a minimal Crestron UserProject zip that waits for HA and redirects."""
+def build_bootstrap_zip(
+    base_url: str,
+    panel_id: str,
+    token: str,
+    crcomlib_bytes: bytes | None = None,
+) -> bytes:
+    """Build a Crestron UserProject .ch5z shell with CrComLib hardware bridge (or redirect fallback)."""
     clean_base = base_url.rstrip("/")
-    target_url = f"{clean_base}{PANEL_URL_PATH}?panel={panel_id}&token={token}"
+    use_ch5 = crcomlib_bytes is not None
+    target_url = f"{clean_base}{PANEL_URL_PATH}?panel={panel_id}&token={token}" + (
+        "&ch5=1" if use_ch5 else ""
+    )
     health_url = f"{clean_base}{HEALTH_URL_PATH}"
 
-    html = f"""<!doctype html>
+    if use_ch5:
+        html = f"""<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <title>Alarmo Panel</title>
+  <style>
+    html, body {{
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background: #14171c;
+      color: #9aa3b0;
+      font-family: sans-serif;
+    }}
+    #msg {{
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      height: 100vh;
+    }}
+    #frame {{
+      display: none;
+      border: none;
+      width: 100%;
+      height: 100%;
+    }}
+  </style>
+  <script src="./cr-com-lib.js"></script>
+</head>
+<body>
+  <div id="msg">Connecting to Home Assistant...</div>
+  <iframe id="frame" allow="autoplay"></iframe>
+  <script>
+    var target = {json.dumps(target_url)};
+    var health = {json.dumps(health_url)};
+    var frameEl = document.getElementById("frame");
+    var msgEl = document.getElementById("msg");
+
+    window.addEventListener("message", function (evt) {{
+      var data = evt && evt.data;
+      if (!data || data.type !== "crestron_ch5" || !Array.isArray(data.joins)) return;
+      if (typeof CrComLib === "undefined" || !CrComLib.publishEvent) return;
+      for (var i = 0; i < data.joins.length; i++) {{
+        var item = data.joins[i];
+        try {{
+          CrComLib.publishEvent(item.kind, String(item.join), item.value);
+        }} catch (e) {{}}
+      }}
+    }});
+
+    function tryConnect() {{
+      var xhr = new XMLHttpRequest();
+      xhr.open("GET", health, true);
+      xhr.timeout = 2500;
+      xhr.onload = function () {{
+        if (xhr.status >= 200 && xhr.status < 300) {{
+          msgEl.style.display = "none";
+          frameEl.style.display = "block";
+          frameEl.src = target;
+        }} else {{
+          setTimeout(tryConnect, 2000);
+        }}
+      }};
+      xhr.onerror = xhr.ontimeout = function () {{
+        setTimeout(tryConnect, 2000);
+      }};
+      xhr.send();
+    }}
+    tryConnect();
+  </script>
+</body>
+</html>
+"""
+    else:
+        html = f"""<!doctype html>
 <html lang="en">
 <head>
   <meta charset="UTF-8" />
@@ -1197,7 +1315,20 @@ def build_bootstrap_zip(base_url: str, panel_id: str, token: str) -> bytes:
     buf = io.BytesIO()
     with zipfile.ZipFile(buf, "w", compression=zipfile.ZIP_DEFLATED) as zf:
         zf.writestr("index.html", html)
+        if crcomlib_bytes is not None:
+            zf.writestr("cr-com-lib.js", crcomlib_bytes)
     return buf.getvalue()
+
+
+async def async_build_bootstrap_zip(
+    hass: HomeAssistant, base_url: str, panel_id: str, token: str
+) -> bytes:
+    """Load bundled CrComLib off the event loop and build the .ch5z archive."""
+    crcomlib_path = Path(__file__).parent / "frontend" / "cr-com-lib.js"
+    crcomlib_bytes: bytes | None = None
+    if crcomlib_path.exists():
+        crcomlib_bytes = await hass.async_add_executor_job(crcomlib_path.read_bytes)
+    return build_bootstrap_zip(base_url, panel_id, token, crcomlib_bytes)
 
 
 class AlarmoPanelBootstrapView(HomeAssistantView):
@@ -1227,7 +1358,7 @@ class AlarmoPanelBootstrapView(HomeAssistantView):
             raise web.HTTPUnauthorized(text="Invalid panel token")
 
         base_url = f"{request.scheme}://{request.host}"
-        zip_bytes = build_bootstrap_zip(base_url, panel_id, token)
+        zip_bytes = await async_build_bootstrap_zip(self.hass, base_url, panel_id, token)
         return web.Response(
             body=zip_bytes,
             headers={

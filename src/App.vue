@@ -47,6 +47,7 @@ const backend: AlarmBackend =
     : mockBackend!;
 const snapshot = backend.snapshot;
 const duplicatePanelWarning = backend.duplicatePanelWarning ?? ref(null);
+const wakeSignal = backend.wakeSignal ?? ref(0);
 
 const viewportWidth = ref(typeof window !== 'undefined' ? window.innerWidth : 1024);
 const viewportHeight = ref(typeof window !== 'undefined' ? window.innerHeight : 600);
@@ -158,6 +159,11 @@ watch(effectiveDaydreamTimeoutSec, () => {
   resetIdleTimer();
 });
 
+watch(wakeSignal, () => {
+  isDaydreaming.value = false;
+  resetIdleTimer();
+});
+
 const pinModal = ref<{
   open: boolean;
   action: 'arm' | 'disarm';
@@ -198,6 +204,62 @@ watch(
       pinModal.value.open = false;
     }
   },
+);
+
+const isCh5Shell = urlParams.get('ch5') === '1';
+
+function syncCh5Lightbar(pattern: string | undefined, brightness: number): void {
+  if (!isCh5Shell || typeof window === 'undefined' || window.parent === window) return;
+  const maxBright = Math.max(0, Math.min(100, Math.round(brightness)));
+  let r = 0;
+  let g = 0;
+  let b = 0;
+  if (pattern === 'steady_green' || pattern === 'exit_green') {
+    g = maxBright;
+  } else if (
+    pattern === 'steady_amber' ||
+    pattern === 'entry_amber' ||
+    pattern === 'bypass_prompt_amber'
+  ) {
+    r = maxBright;
+    g = Math.max(1, Math.floor(maxBright / 2));
+  } else if (
+    pattern === 'steady_red' ||
+    pattern === 'triggered_red' ||
+    pattern === 'low_battery_pulse'
+  ) {
+    r = maxBright;
+  } else if (pattern === 'steady_blue') {
+    b = maxBright;
+  }
+
+  const joins: Array<{ kind: 'b' | 'n'; join: string; value: boolean | number }> = [];
+  for (const [dJoin, aJoin, val] of [
+    ['30025', '33354', r],
+    ['30026', '33355', g],
+    ['30027', '33356', b],
+  ] as const) {
+    if (val > 0) {
+      joins.push({ kind: 'n', join: aJoin, value: val });
+      joins.push({ kind: 'b', join: dJoin, value: true });
+    } else {
+      joins.push({ kind: 'b', join: dJoin, value: false });
+      joins.push({ kind: 'n', join: aJoin, value: 0 });
+    }
+  }
+  window.parent.postMessage({ type: 'crestron_ch5', joins }, '*');
+}
+
+watch(
+  [
+    () => snapshot.value.panelConfig?.lightbarPattern,
+    () => snapshot.value.panelConfig?.lightbarBrightness,
+  ],
+  ([pattern, brightness]) => {
+    if (!pattern) return;
+    syncCh5Lightbar(pattern, brightness ?? 60);
+  },
+  { immediate: true },
 );
 
 watch(

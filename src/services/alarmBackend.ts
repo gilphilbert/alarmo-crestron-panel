@@ -10,6 +10,7 @@ export interface DuplicatePanelWarning {
 export interface AlarmBackend {
   snapshot: Ref<AlarmoSnapshot>;
   duplicatePanelWarning?: Ref<DuplicatePanelWarning | null>;
+  wakeSignal?: Ref<number>;
   arm(mode: ArmMode, options?: ArmOptions): Promise<ServiceResult>;
   disarm(code?: string): Promise<ServiceResult>;
   triggerPanic(): Promise<void>;
