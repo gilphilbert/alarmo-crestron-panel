@@ -770,7 +770,7 @@ class AlarmoPanelCoordinator:
                 "serverTimeMs": int(now_local.timestamp() * 1000),
                 "serverTzOffsetMin": tz_offset_min,
                 "lightbarPattern": (
-                    self._desired_lightbar_pattern(panel_id)
+                    self._desired_lightbar_pattern(panel_id, sensors=sensors)
                     if panel_cfg.get(CONF_HAS_LIGHTBAR)
                     else "off"
                 ),
@@ -936,7 +936,20 @@ class AlarmoPanelCoordinator:
 
         return {"ok": False, "message": f"Unknown command: {cmd}"}
 
-    def _desired_lightbar_pattern(self, panel_id: str) -> str:
+    def _has_very_low_battery(self) -> bool:
+        for bat_eid in self._battery_map.values():
+            bat_st = self.hass.states.get(bat_eid)
+            if bat_st and bat_st.state not in ("unknown", "unavailable"):
+                try:
+                    if int(float(bat_st.state)) < 10:
+                        return True
+                except ValueError:
+                    continue
+        return False
+
+    def _desired_lightbar_pattern(
+        self, panel_id: str, sensors: list[dict[str, Any]] | None = None
+    ) -> str:
         """Compute desired light bar pattern for a panel based on Alarmo & UI state."""
         cfg = self.hub_cfg
         alarm_eid = self._resolve_alarm_entity()
@@ -953,11 +966,13 @@ class AlarmoPanelCoordinator:
             return str(cfg.get(CONF_LIGHTBAR_BYPASS, DEFAULT_LIGHTBAR_BYPASS))
 
         if state == "disarmed":
-            snap = self.build_snapshot(panel_id)
-            has_very_low_bat = any(
-                s.get("batteryLevel") is not None and s["batteryLevel"] < 10
-                for s in snap["sensors"]
-            )
+            if sensors is not None:
+                has_very_low_bat = any(
+                    s.get("batteryLevel") is not None and s["batteryLevel"] < 10
+                    for s in sensors
+                )
+            else:
+                has_very_low_bat = self._has_very_low_battery()
             if has_very_low_bat:
                 return str(cfg.get(CONF_LIGHTBAR_LOW_BAT, DEFAULT_LIGHTBAR_LOW_BAT))
         return "off"
